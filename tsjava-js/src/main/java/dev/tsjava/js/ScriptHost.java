@@ -231,6 +231,15 @@ public final class ScriptHost {
         return context.ui().objects().onObject(className, o -> engine.post(f, o));
     }
 
+    /** Unlike other handlers this one runs right away on the UI thread: the event waits for the answer. */
+    public Subscription intercept(String className, String eventType, Function f) {
+        return context.ui().objects().intercept(className, eventType, e -> engine.callNow(f, e));
+    }
+
+    public Subscription change(String className, String property, Object value) {
+        return context.ui().objects().change(className, property, value);
+    }
+
     // ---- storage --------------------------------------------------------------------------------
 
     public String readStore() throws IOException {

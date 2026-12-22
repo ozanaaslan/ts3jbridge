@@ -4,6 +4,7 @@ import dev.tsjava.api.event.Subscription;
 import dev.tsjava.api.ui.ClassInfo;
 import dev.tsjava.api.ui.ClientObject;
 import dev.tsjava.api.ui.ClientObjects;
+import dev.tsjava.api.ui.EventInterceptor;
 import dev.tsjava.api.ui.ObjectNode;
 import dev.tsjava.api.ui.SignalHandler;
 import dev.tsjava.qt.QtUiProvider.Element;
@@ -249,6 +250,16 @@ final class QtObjects implements ClientObjects {
             }
             return Signals.Link.NONE;
         }));
+    }
+
+    @Override
+    public Subscription intercept(String className, String eventType, EventInterceptor handler) {
+        return watch(new ClassSubscription(className, eventType, o -> Interceptor.install(this, o, eventType, handler)));
+    }
+
+    @Override
+    public Subscription change(String className, String property, Object value) {
+        return watch(new ClassSubscription(className, property, o -> Changes.apply(wrap(o), property, value)));
     }
 
     private Subscription watch(ClassSubscription sub) {

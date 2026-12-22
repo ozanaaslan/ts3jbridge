@@ -35,6 +35,9 @@ final class ScriptEngine {
     /** Not final for tests. */
     int maxSeconds = 10;
     private static final int LOCK_SECONDS = 2;
+    /** For code TeamSpeak's UI is waiting for: how long to wait for a busy script, and how long it may run. */
+    private static final int UI_LOCK_MS = 250;
+    private static final int UI_SECONDS = 1;
 
     private final ModuleContext context;
     private final Logger logger;
@@ -142,6 +145,27 @@ final class ScriptEngine {
         }
     }
 
+    /** Calls a handler on this thread, for callers that wait for its effect. Skipped if the script is busy. */
+    void callNow(Function f, Object... args) {
+        try {
+            if (stopped || !lock.tryLock(UI_LOCK_MS, TimeUnit.MILLISECONDS)) {
+                logger.warn("Handler skipped: the script is busy");
+                return;
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return;
+        }
+        try {
+            if (lock.getHoldCount() == 1) {
+                deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(Math.min(UI_SECONDS, maxSeconds));
+            }
+            guarded(f, args);
+        } finally {
+            lock.unlock();
+        }
+    }
+
     /** Calls a script function on this thread and returns its (unwrapped) result; null for undefined. */
     Object call(Function f, Object... args) {
         return factory.call(cx -> {
@@ -228,7 +252,7 @@ final class ScriptEngine {
                 throw new Stopped("The module was stopped");
             }
             if (System.nanoTime() - deadline > 0) {
-                throw new Stopped("Stopped after running for " + maxSeconds + " seconds (endless loop?) in " + fileName);
+                throw new Stopped("Stopped because it ran too long (endless loop?) in " + fileName);
             }
         }
 

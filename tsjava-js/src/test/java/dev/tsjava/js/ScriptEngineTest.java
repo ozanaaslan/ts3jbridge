@@ -19,6 +19,8 @@ import dev.tsjava.api.module.ModuleContext;
 import dev.tsjava.api.module.ModuleDescriptor;
 import dev.tsjava.api.sdk.Ts3Functions;
 import dev.tsjava.api.ui.ClientObjects;
+import dev.tsjava.api.ui.EventInterceptor;
+import dev.tsjava.api.ui.InterceptedEvent;
 import dev.tsjava.api.ui.SignalEvent;
 import dev.tsjava.api.ui.SignalHandler;
 import dev.tsjava.api.ui.Ui;
@@ -49,6 +51,7 @@ class ScriptEngineTest {
     private final List<Handler> handlers = new ArrayList<>();
     private final List<SignalHandler> signals = new ArrayList<>();
     private Function<Client, String> clientInfo;
+    private EventInterceptor interceptor;
     private ScriptEngine engine;
 
     @AfterEach
@@ -99,6 +102,14 @@ class ScriptEngineTest {
             if (m.getName().equals("onSignal")) {
                 signals.add((SignalHandler) a[2]);
                 return (Subscription) () -> {};
+            }
+            if (m.getName().equals("intercept")) {
+                interceptor = (EventInterceptor) a[2];
+                return (Subscription) () -> out.add("intercept ended");
+            }
+            if (m.getName().equals("change")) {
+                out.add("change " + List.of(a));
+                return (Subscription) () -> out.add("change ended");
             }
             return CompletableFuture.completedFuture(List.of("one", "two"));
         });
@@ -231,6 +242,52 @@ class ScriptEngineTest {
         next(); // the chat line
         engine.stop();
         assertEquals("bye", next());
+    }
+
+    @Test
+    void interceptorsAnswerRightAway() throws Exception {
+        run("intercept('QWidget', 'KeyPress', e => { if (e.key === 'Ctrl+W') e.cancel(); });");
+        InterceptedEvent blocked = new InterceptedEvent(null, "KeyPress", 0, 0, "", "Ctrl+W", "");
+        InterceptedEvent other = new InterceptedEvent(null, "KeyPress", 0, 0, "", "A", "a");
+        interceptor.intercept(blocked);
+        interceptor.intercept(other);
+        assertTrue(blocked.isCancelled());
+        assertTrue(!other.isCancelled());
+    }
+
+    @Test
+    void aBusyScriptHardlyDelaysTheUi() throws Exception {
+        run("on('message', () => { while (true) {} }); intercept('A', 'KeyPress', e => { while (true) {} });");
+        engine.maxSeconds = 3;
+        InterceptedEvent e = new InterceptedEvent(null, "KeyPress", 0, 0, "", "A", "a");
+        long start = System.nanoTime();
+        interceptor.intercept(e); // endless itself: stopped after a second
+        assertTrue(next().contains("endless loop"));
+        next(); // the chat line
+        message("x", true);
+        Thread.sleep(200);
+        interceptor.intercept(e); // the script is busy: skipped
+        assertTrue(next().startsWith("WARN"));
+        assertTrue(System.nanoTime() - start < TimeUnit.SECONDS.toNanos(2), "took too long");
+    }
+
+    @Test
+    void theTweaksExampleRuns() throws Exception {
+        run(Files.readString(Path.of("..", "examples", "js", "client-tweaks.js")));
+        message("!color red", true);
+        assertEquals("change [QStatusBar, styleSheet, background: red]", next());
+        assertEquals("[b]test:[/b] Status bar is red", next());
+        message("!color off", true);
+        assertEquals("change ended", next());
+        next();
+        message("!guard", true);
+        assertEquals("[b]test:[/b] Closing the window is blocked now", next());
+        InterceptedEvent close = new InterceptedEvent(null, "Close", 0, 0, "", "", "");
+        interceptor.intercept(close);
+        assertTrue(close.isCancelled());
+        next();
+        message("!guard", true);
+        assertEquals("intercept ended", next());
     }
 
     @Test

@@ -58,6 +58,9 @@
     global.onSignal = function (className, signal, f) { return handle(host.onSignal(className, signal, fn(f, "onSignal(class, signal, ...)"))); };
     global.onObject = function (className, f) { return handle(host.onObject(className, fn(f, "onObject(class, ...)"))); };
 
+    global.intercept = function (className, eventType, f) { return handle(host.intercept(className, eventType, fn(f, "intercept(class, event, ...)"))); };
+    global.change = function (className, property, v) { return handle(host.change(className, property, v)); };
+
     // --- values that survive a restart (config/<module>/store.json)
     var data = null;
     function store() { return data === null ? (data = JSON.parse(host.readStore())) : data; }

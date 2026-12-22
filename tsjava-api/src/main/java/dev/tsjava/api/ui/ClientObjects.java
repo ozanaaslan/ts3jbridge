@@ -58,4 +58,10 @@ public interface ClientObjects {
      * seconds, so an object that lives only for a moment can be missed.
      */
     Subscription onObject(String className, java.util.function.Consumer<ClientObject> handler);
+
+    /** {@link ClientObject#intercept} on every object of this class, also later ones (see {@link #onObject}). */
+    Subscription intercept(String className, String eventType, EventInterceptor handler);
+
+    /** {@link ClientObject#change} on every object of this class, also later ones (see {@link #onObject}). */
+    Subscription change(String className, String property, Object value);
 }

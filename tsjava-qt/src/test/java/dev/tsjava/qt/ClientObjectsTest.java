@@ -1,0 +1,283 @@
+package dev.tsjava.qt;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.tsjava.api.log.Logger;
+import dev.tsjava.api.ui.ClientObject;
+import dev.tsjava.api.ui.ClientObjects;
+import dev.tsjava.api.ui.ItemRow;
+import dev.tsjava.runtime.ui.SwingUiProvider;
+import dev.tsjava.runtime.ui.UiProvider;
+import io.qt.core.QCoreApplication;
+import io.qt.core.Qt;
+import io.qt.gui.QStandardItem;
+import io.qt.gui.QStandardItemModel;
+import io.qt.widgets.QApplication;
+import io.qt.widgets.QLabel;
+import io.qt.widgets.QLineEdit;
+import io.qt.widgets.QMainWindow;
+import io.qt.widgets.QPushButton;
+import io.qt.widgets.QTreeView;
+import io.qt.widgets.QVBoxLayout;
+import io.qt.widgets.QWidget;
+import java.io.File;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Enumeration;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.BooleanSupplier;
+import java.util.jar.JarFile;
+import java.util.zip.ZipEntry;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+/** Runs the Qt layer in a small Qt program of its own that uses the libraries of the installed client. Shows nothing on screen. */
+class ClientObjectsTest {
+
+    private static final List<String> LOG = new ArrayList<>();
+    private static final Logger LOGGER = new Logger() {
+        @Override
+        public void log(Level level, String message, Object... args) {
+            String text = level + " " + message + " " + java.util.Arrays.toString(args);
+            System.out.println(text);
+            if (level.compareTo(Level.WARN) >= 0) {
+                LOG.add(text);
+            }
+        }
+
+        @Override
+        public String name() {
+            return "test";
+        }
+    };
+
+    private static UiProvider provider;
+    private static QMainWindow window;
+    private static QPushButton button;
+    private static QLineEdit line;
+    private static QLabel label;
+    private static QTreeView tree;
+    private static final int[] clicks = new int[1];
+
+    private ClientObjects objects;
+
+    @BeforeAll
+    static void startQt() throws Exception {
+        Path client = client();
+        Assumptions.assumeTrue(client != null, "no TeamSpeak client installed");
+        Path natives = Files.createDirectories(Path.of("target", "qtjambi-natives").toAbsolutePath());
+        for (String entry : System.getProperty("java.class.path").split(File.pathSeparator)) {
+            if (entry.contains("qtjambi-native")) {
+                extract(entry, natives);
+            }
+        }
+        System.setProperty("io.qt.library-path-override", client + File.pathSeparator + natives);
+        System.setProperty("io.qt.no-native-deployment", "true");
+        QCoreApplication.setLibraryPaths(List.of(client.toString()));
+        QApplication.initialize(new String[] {"test"});
+
+        window = new QMainWindow();
+        window.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen);
+        QWidget content = new QWidget();
+        QVBoxLayout layout = new QVBoxLayout(content);
+        button = new QPushButton("Kick");
+        button.setObjectName("kick");
+        button.clicked.connect(Slots.run(() -> clicks[0]++));
+        line = new QLineEdit();
+        label = new QLabel("before");
+        tree = new QTreeView();
+        QStandardItemModel model = new QStandardItemModel(tree);
+        QStandardItem lobby = new QStandardItem("Lobby");
+        lobby.appendRow(new QStandardItem("Games"));
+        model.appendRow(lobby);
+        model.setItem(0, 1, new QStandardItem("3"));
+        tree.setModel(model);
+        tree.setEditTriggers(io.qt.widgets.QAbstractItemView.EditTrigger.NoEditTriggers);
+        for (QWidget w : List.of(button, line, label, tree)) {
+            layout.addWidget(w);
+        }
+        window.setCentralWidget(content);
+        window.show();
+
+        provider = QtUiProvider.create(LOGGER, new SwingUiProvider("test"), ClientObjectsTest.class.getClassLoader());
+        pump(() -> provider.forOwner("probe", LOGGER).isAvailable());
+    }
+
+    private static Path client() {
+        List<String> places = new ArrayList<>();
+        places.add(System.getProperty("ts3.client.dir"));
+        places.add(System.getenv("LOCALAPPDATA") + "\\Programs\\TeamSpeak 3 Client");
+        places.add(System.getenv("ProgramFiles") + "\\TeamSpeak 3 Client");
+        for (String p : places) {
+            if (p != null && File.separatorChar == '\\' && Files.exists(Path.of(p, "Qt5Core.dll"))) {
+                return Path.of(p);
+            }
+        }
+        return null;
+    }
+
+    private static void extract(String jar, Path to) throws Exception {
+        try (JarFile file = new JarFile(jar)) {
+            for (Enumeration<? extends ZipEntry> e = file.entries(); e.hasMoreElements();) {
+                ZipEntry entry = e.nextElement();
+                if (entry.getName().endsWith(".dll")) {
+                    Path target = to.resolve(Path.of(entry.getName()).getFileName());
+                    if (!Files.exists(target)) {
+                        try (InputStream in = file.getInputStream(entry)) {
+                            Files.copy(in, target);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private static void pump(BooleanSupplier done) throws InterruptedException {
+        long end = System.nanoTime() + 5_000_000_000L;
+        while (!done.getAsBoolean() && System.nanoTime() < end) {
+            QCoreApplication.processEvents();
+            Thread.sleep(2);
+        }
+        assertTrue(done.getAsBoolean(), "timed out; log: " + LOG);
+    }
+
+    private static <T> T get(CompletableFuture<T> f) throws Exception {
+        pump(f::isDone);
+        QCoreApplication.processEvents(); // input runs as an event of its own
+        QCoreApplication.processEvents();
+        return f.get();
+    }
+
+    private ClientObject first(String className) throws Exception {
+        return get(objects.first(className)).orElseThrow();
+    }
+
+    @BeforeEach
+    void newOwner() {
+        LOG.clear();
+        clicks[0] = 0;
+        objects = provider.forOwner("module", LOGGER).objects();
+    }
+
+    @AfterEach
+    void removeOwner() {
+        if (provider != null) {
+            provider.removeOwner("module");
+            QCoreApplication.processEvents();
+        }
+    }
+
+    private void moduleStops() {
+        provider.removeOwner("module");
+        QCoreApplication.processEvents();
+    }
+
+    @Test
+    void clickIsSeenAndCanBeCancelled() throws Exception {
+        List<String> seen = new ArrayList<>();
+        objects.intercept("QPushButton", "MouseButtonPress", e -> {
+            seen.add(e.button() + " on " + e.target().objectName());
+            e.cancel();
+        });
+        QCoreApplication.processEvents();
+        Input.mouse(button, button.rect().center(), false);
+        assertEquals(List.of("LeftButton on kick"), seen);
+        assertEquals(0, clicks[0]);
+        moduleStops();
+        Input.mouse(button, button.rect().center(), false);
+        assertEquals(1, clicks[0]);
+        assertEquals(1, seen.size());
+        assertEquals(List.of(), LOG);
+    }
+
+    @Test
+    void closingAWindowCanBePrevented() throws Exception {
+        first("QMainWindow").intercept("close", e -> e.cancel());
+        QCoreApplication.processEvents();
+        assertFalse(window.close());
+        assertTrue(window.isVisible());
+    }
+
+    @Test
+    void typingWorksAndPasswordsStayPrivate() throws Exception {
+        List<String> keys = new ArrayList<>();
+        ClientObject field = first("QLineEdit");
+        field.intercept("KeyPress", e -> keys.add(e.key() + "/" + e.text()));
+        get(field.type("hä"));
+        assertEquals("hä", line.text());
+        get(field.press("Ctrl+A"));
+        get(field.press("Backspace"));
+        assertEquals("", line.text());
+        assertTrue(keys.contains("/h") && keys.contains("Ctrl+A/"), keys.toString());
+        keys.clear();
+        line.setEchoMode(QLineEdit.EchoMode.Password);
+        get(field.type("x"));
+        line.setEchoMode(QLineEdit.EchoMode.Normal);
+        line.clear();
+        assertEquals(List.of("/"), keys);
+    }
+
+    @Test
+    void changesAreUndoneWhenTheModuleStops() throws Exception {
+        ClientObjects other = provider.forOwner("other", LOGGER).objects();
+        objects.change("QLabel", "text", "one");
+        other.change("QLabel", "text", "two");
+        objects.change("QPushButton", "visible", false);
+        QCoreApplication.processEvents();
+        assertEquals("two", label.text());
+        assertTrue(button.isHidden());
+        moduleStops();
+        assertEquals("two", label.text());
+        assertFalse(button.isHidden());
+        provider.removeOwner("other");
+        QCoreApplication.processEvents();
+        assertEquals("before", label.text());
+    }
+
+    @Test
+    void whatTheClientChangesItselfStays() throws Exception {
+        objects.change("QLabel", "text", "mine");
+        QCoreApplication.processEvents();
+        label.setText("client");
+        moduleStops();
+        assertEquals("client", label.text());
+        label.setText("before");
+    }
+
+    @Test
+    void listsCanBeReadAndUsed() throws Exception {
+        ClientObject view = first("QTreeView");
+        List<ItemRow> rows = get(view.items());
+        assertEquals(List.of("Lobby", "3"), rows.get(0).cells());
+        assertEquals("Games", rows.get(0).children().get(0).text());
+        assertTrue(get(view.selectItem(false, "Lobby", "Games")));
+        assertEquals("Games", tree.currentIndex().data());
+        assertFalse(get(view.selectItem(false, "Lobby", "Nope")));
+        List<Object> activated = new ArrayList<>();
+        view.on("doubleClicked", e -> activated.add(e.signal()));
+        QCoreApplication.processEvents();
+        assertTrue(get(view.selectItem(true, "Lobby")));
+        assertEquals(1, activated.size());
+    }
+
+    @Test
+    void buttonsCanBeClicked() throws Exception {
+        get(first("QPushButton").click());
+        assertEquals(1, clicks[0]);
+    }
+
+    @Test
+    void mistakesAreExplained() throws Exception {
+        objects.intercept("QLabel", "Klick", e -> {});
+        QCoreApplication.processEvents();
+        assertTrue(LOG.stream().anyMatch(l -> l.contains("unknown event type 'Klick'")), LOG.toString());
+    }
+}

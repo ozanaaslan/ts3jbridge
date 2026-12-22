@@ -3,18 +3,24 @@ package dev.tsjava.qt;
 import dev.tsjava.api.event.Subscription;
 import dev.tsjava.api.ui.ClassInfo;
 import dev.tsjava.api.ui.ClientObject;
+import dev.tsjava.api.ui.EventInterceptor;
+import dev.tsjava.api.ui.ItemRow;
 import dev.tsjava.api.ui.SignalHandler;
 import dev.tsjava.qt.QtUiProvider.Element;
 import io.qt.core.QMetaMethod;
 import io.qt.core.QMetaProperty;
+import io.qt.core.QModelIndex;
 import io.qt.core.QObject;
 import io.qt.core.QPoint;
 import io.qt.core.QRect;
+import io.qt.widgets.QAbstractItemView;
+import io.qt.widgets.QAction;
 import io.qt.widgets.QRubberBand;
 import io.qt.widgets.QWidget;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 
 /** {@link ClientObject} for one QObject. Created on the UI thread. */
@@ -63,7 +69,7 @@ final class QtClientObject implements ClientObject {
     }
 
     /** UI thread: the object, or an exception if the client deleted it. */
-    private QObject live() {
+    QObject live() {
         if (qobject.isDisposed()) {
             throw new IllegalStateException(className + " no longer exists");
         }
@@ -87,24 +93,29 @@ final class QtClientObject implements ClientObject {
     @Override
     public CompletableFuture<Object> property(String name) {
         return objects.onUi(() -> {
-            QObject o = live();
-            QMetaProperty p = metaProperty(o, name);
-            Object value = p != null ? p.read(o) : o.property(name);
-            return Values.toJava(objects, value);
+            return Values.toJava(objects, read(live(), name));
         });
+    }
+
+    static Object read(QObject o, String name) {
+        QMetaProperty p = metaProperty(o, name);
+        return p != null ? p.read(o) : o.property(name);
     }
 
     @Override
     public CompletableFuture<Boolean> setProperty(String name, Object value) {
-        return objects.onUi(() -> {
-            QObject o = live();
-            QMetaProperty p = metaProperty(o, name);
-            if (p != null) {
-                Object v = Values.toQt(classOf(p), value);
-                return p.write(o, v);
-            }
-            return o.setProperty(name, Values.toQt(null, value));
-        });
+        return objects.onUi(() -> write(name, value));
+    }
+
+    /** UI thread. */
+    boolean write(String name, Object value) {
+        QObject o = live();
+        QMetaProperty p = metaProperty(o, name);
+        if (p != null) {
+            return p.write(o, Values.toQt(classOf(p), value));
+        }
+        o.setProperty(name, Values.toQt(null, value)); // Qt answers false for every dynamic property
+        return true;
     }
 
     private static QMetaProperty metaProperty(QObject o, String name) {
@@ -122,6 +133,84 @@ final class QtClientObject implements ClientObject {
 
     @Override
     public Subscription on(String signal, SignalHandler handler) {
+        return link("watch", signal, () -> Signals.connect(objects, live(), signal, handler));
+    }
+
+    @Override
+    public Subscription intercept(String eventType, EventInterceptor handler) {
+        return link("intercept", eventType, () -> Interceptor.install(objects, live(), eventType, handler));
+    }
+
+    @Override
+    public Subscription change(String property, Object value) {
+        return link("change", property, () -> Changes.apply(this, property, value));
+    }
+
+    @Override
+    public CompletableFuture<List<ItemRow>> items() {
+        return objects.onUi(() -> Items.read(live()));
+    }
+
+    @Override
+    public CompletableFuture<Boolean> selectItem(boolean activate, String... path) {
+        return objects.onUi(() -> {
+            if (!(live() instanceof QAbstractItemView view)) {
+                throw new IllegalArgumentException(className + " shows no list, table or tree");
+            }
+            QModelIndex index = Items.find(Items.model(view), path);
+            if (index == null) {
+                return false;
+            }
+            view.setCurrentIndex(index);
+            view.scrollTo(index);
+            if (activate) {
+                QRect r = view.visualRect(index);
+                later(() -> Input.mouse(view.viewport(), r.center(), true));
+            }
+            return true;
+        });
+    }
+
+    @Override
+    public CompletableFuture<Void> click() {
+        return input(() -> Input.click(live()));
+    }
+
+    @Override
+    public CompletableFuture<Void> type(String text) {
+        return input(() -> Input.type(live(), text));
+    }
+
+    @Override
+    public CompletableFuture<Void> press(String key) {
+        return input(() -> Input.press(live(), key));
+    }
+
+    /**
+     * Runs input as its own UI event. A click may open a modal dialog and only return when that is
+     * closed, so the future completes as soon as the input has started.
+     */
+    private CompletableFuture<Void> input(Runnable action) {
+        return objects.onUi(() -> {
+            if (!(live() instanceof QWidget) && !(qobject instanceof QAction)) {
+                throw new IllegalArgumentException(className + " is not something on screen");
+            }
+            later(action);
+            return null;
+        });
+    }
+
+    private void later(Runnable action) {
+        QtThread.post(qobject, () -> {
+            try {
+                action.run();
+            } catch (RuntimeException e) {
+                objects.owner.logger.warn("Input to {} failed: {}", this, rootMessage(e));
+            }
+        });
+    }
+
+    private Subscription link(String verb, String what, Callable<Signals.Link> connect) {
         Signals.Link[] link = new Signals.Link[1];
         Element element = shuttingDown -> {
             if (link[0] != null) {
@@ -129,11 +218,11 @@ final class QtClientObject implements ClientObject {
             }
         };
         objects.onUi(() -> {
-            link[0] = Signals.connect(objects, live(), signal, handler);
+            link[0] = connect.call();
             objects.addElement(element);
             return null;
         }).exceptionally(t -> {
-            objects.owner.logger.warn("Cannot watch {}.{}: {}", className, signal, rootMessage(t));
+            objects.owner.logger.warn("Cannot {} {}.{}: {}", verb, className, what, rootMessage(t));
             return null;
         });
         return () -> objects.onUi(() -> {

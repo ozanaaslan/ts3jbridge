@@ -48,6 +48,38 @@ public interface ClientObject {
     /** Connects {@code handler} to a signal of this object, by name or signature. Removed when the object or the module goes away. */
     Subscription on(String signal, SignalHandler handler);
 
+    /**
+     * Shows {@code handler} every event of one type before this object gets it, and lets it cancel the
+     * event. Types are the names of {@code QEvent::Type}: {@code MouseButtonPress}, {@code KeyPress},
+     * {@code Close}, {@code Show}, {@code ContextMenu}, ... Removed when the module stops.
+     */
+    Subscription intercept(String eventType, EventInterceptor handler);
+
+    /**
+     * Sets a property until the subscription ends or the module stops, then puts the old value back
+     * (unless the client has set a new one itself), e.g. {@code change("visible", false)} or
+     * {@code change("styleSheet", "color: red")}.
+     */
+    Subscription change(String property, Object value);
+
+    /** What a list, table, tree or combo box shows (or an item model contains), up to 20,000 rows. */
+    CompletableFuture<List<ItemRow>> items();
+
+    /**
+     * Selects the row with these first-column texts, from the top level down, and with
+     * {@code activate} also double-clicks it. Completes with whether there is such a row.
+     */
+    CompletableFuture<Boolean> selectItem(boolean activate, String... path);
+
+    /** Clicks a button, a menu entry (QAction) or the middle of any other element, without moving the mouse. */
+    CompletableFuture<Void> click();
+
+    /** Types text into the element. */
+    CompletableFuture<Void> type(String text);
+
+    /** Presses a key in the element, e.g. {@code "Return"} or {@code "Ctrl+A"}. Does not trigger menu shortcuts; click their action. */
+    CompletableFuture<Void> press(String key);
+
     /** The direct children. */
     CompletableFuture<List<ClientObject>> children();
 

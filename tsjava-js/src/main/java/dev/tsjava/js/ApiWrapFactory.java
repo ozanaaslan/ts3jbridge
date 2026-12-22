@@ -5,8 +5,11 @@ import dev.tsjava.api.client.Client;
 import dev.tsjava.api.client.Server;
 import dev.tsjava.api.client.Servers;
 import dev.tsjava.api.event.Event;
+import dev.tsjava.api.event.Subscription;
 import dev.tsjava.api.ui.ClassInfo;
 import dev.tsjava.api.ui.ClientObject;
+import dev.tsjava.api.ui.InterceptedEvent;
+import dev.tsjava.api.ui.ItemRow;
 import dev.tsjava.api.ui.MethodInfo;
 import dev.tsjava.api.ui.ObjectNode;
 import dev.tsjava.api.ui.PropertyInfo;
@@ -36,7 +39,7 @@ import org.mozilla.javascript.lc.type.TypeInfo;
 final class ApiWrapFactory extends WrapFactory {
 
     private static final List<Class<?>> WITH_PROPERTIES = List.of(Client.class, Channel.class, Server.class, Servers.class, Event.class,
-            ClientObject.class, SignalEvent.class, ClassInfo.class, MethodInfo.class, PropertyInfo.class, ObjectNode.class);
+            ClientObject.class, SignalEvent.class, InterceptedEvent.class, ItemRow.class, ClassInfo.class, MethodInfo.class, PropertyInfo.class, ObjectNode.class);
     private static final Map<Class<?>, Map<String, Optional<Method>>> GETTERS = new ConcurrentHashMap<>();
 
     private final ScriptEngine engine;
@@ -65,6 +68,21 @@ final class ApiWrapFactory extends WrapFactory {
         }
         if (value instanceof CompletableFuture<?> future) {
             return thenable(cx, scope, future);
+        }
+        if (value instanceof Subscription subscription) {
+            Scriptable o = cx.newObject(scope);
+            for (String name : List.of("stop", "unsubscribe")) {
+                ScriptableObject.putProperty(o, name, new BaseFunction(scope, ScriptableObject.getFunctionPrototype(scope)) {
+                    private static final long serialVersionUID = 1L;
+
+                    @Override
+                    public Object call(Context c, Scriptable s, Scriptable self, Object[] args) {
+                        subscription.unsubscribe();
+                        return Context.getUndefinedValue();
+                    }
+                });
+            }
+            return o;
         }
         return super.wrap(cx, scope, value, type);
     }

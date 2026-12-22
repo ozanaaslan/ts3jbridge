@@ -188,6 +188,30 @@ ui().objects().onSignal(KnownObjects.SERVER_VIEW_MANAGER, KnownObjects.SERVER_ST
 that appear later. `/tsjava survey` records all classes, signals and slots of the running client (names
 only, no contents) to `logs/client-survey.txt`.
 
+### Changing the client itself
+
+Modules run inside the client's process, so they can also change parts the plugin SDK has no
+function for. Everything is undone when the module stops:
+
+```java
+ClientObjects client = ui().objects();
+
+// See an event before the client does, and stop it
+client.intercept("MainWindow", "Close", e -> e.cancel());
+
+// Change any property of any element, on all windows, also later ones
+client.change("QStatusBar", "styleSheet", "background: hotpink");
+client.change("QPushButton", "visible", false);
+
+// Read what a list, table or tree shows, and use elements like a person would
+client.first("QTreeView").thenAccept(tree -> tree.get().items().thenAccept(rows -> logger().info("{}", rows)));
+client.named("okButton").thenAccept(buttons -> buttons.get(0).click());
+```
+
+`ClientObject` has the same functions for a single element, plus `type("text")`, `press("Return")` and
+`selectItem(...)`. `intercept` handlers run on the UI thread, so they must be quick. Class and property
+names are not part of a stable API: a client update can change them.
+
 To find out what exists, open the module manager's **Client objects** tab, select an object, click
 **Watch signals** and do something in TeamSpeak; **Copy Java** gives you the matching code. These
 objects are internals of the client and can change with a TeamSpeak update.
@@ -212,7 +236,7 @@ on("poke", e => show(`${e.fromName} poked you: ${e.message}`));
 ```
 
 An optional comment at the top describes it: `// @name`, `@version`, `@author`, `@description`,
-`@id`, `@depends`. [js-example.js](examples/js/js-example.js) shows more.
+`@id`, `@depends`. [js-example.js](examples/js/js-example.js) and [client-tweaks.js](examples/js/client-tweaks.js) show more.
 
 | Function | What it does |
 |---|---|
@@ -223,6 +247,8 @@ An optional comment at the top describes it: `// @name`, `@version`, `@author`, 
 | `clientMenu`, `channelMenu`, `menu`, `button`, `hotkey(id, description, fn)` | Entries in right-click menus, the Plugins menu, the toolbar and the hotkey settings |
 | `clientInfo(fn)`, `channelInfo(fn)`, `serverInfo(fn)` | Returned text appears in the info panel |
 | `onSignal(class, signal, fn)`, `onObject(class, fn)` | The client's own Qt objects, see above |
+| `change(class, property, value)` | Changes elements of the client until the module stops |
+| `intercept(class, event, fn)` | Sees an event such as `MouseButtonPress`, `KeyPress` or `Close` first; `e.cancel()` stops it |
 | `store.get(key, fallback)`, `store.set(key, value)` | Values that survive a restart |
 | `server`, `servers`, `me`, `sdk`, `ui`, `module` | The current server, all server tabs, yourself, and the Java API |
 
@@ -230,7 +256,7 @@ An optional comment at the top describes it: `// @name`, `@version`, `@author`, 
   (`msg.reply("hi")`, `me.moveTo(channel)`). Lists are arrays.
 - `on`, `command`, `every` and most others return an object with `stop()`.
 - Handlers run one at a time on the script's own thread and are stopped after 10 seconds, so a script
-  cannot freeze TeamSpeak. They also cannot cancel events; that needs a Java module.
+  cannot freeze TeamSpeak. They also cannot cancel events, except in `intercept`; that needs a Java module.
 - Errors appear in your chat with file and line.
 - Rhino does not know `class`, `async`/`await`, `for (const ...)` (use `let`), rest parameters
   and `f(...list)`.

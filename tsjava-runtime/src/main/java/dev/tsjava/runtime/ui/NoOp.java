@@ -61,6 +61,16 @@ public final class NoOp {
         }
 
         @Override
+        public Subscription intercept(String className, String eventType, dev.tsjava.api.ui.EventInterceptor handler) {
+            return () -> {};
+        }
+
+        @Override
+        public Subscription change(String className, String property, Object value) {
+            return () -> {};
+        }
+
+        @Override
         public CompletableFuture<Optional<ClassInfo>> describeClass(String className) {
             return CompletableFuture.completedFuture(Optional.empty());
         }

@@ -25,6 +25,17 @@
             <artifactId>qtjambi</artifactId>
             <version>${qtjambi.version}</version>
         </dependency>
+        <!-- Tests run against the Qt libraries of an installed TeamSpeak client on Windows; skipped if there is none. -->
+        <dependency>
+            <groupId>io.qtjambi</groupId>
+            <artifactId>qtjambi-native-windows-x64</artifactId>
+            <version>${qtjambi.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+        </dependency>
     </dependencies>
 
     <build>
