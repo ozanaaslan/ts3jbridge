@@ -3,6 +3,10 @@ package dev.tsjava.api.client;
 import dev.tsjava.api.sdk.ClientProperties;
 import dev.tsjava.api.sdk.ClientPropertiesRare;
 import dev.tsjava.api.sdk.ConnectStatus;
+import dev.tsjava.api.event.sdk.ChannelGroupListEvent;
+import dev.tsjava.api.event.sdk.ChannelGroupListFinishedEvent;
+import dev.tsjava.api.event.sdk.ServerGroupListEvent;
+import dev.tsjava.api.event.sdk.ServerGroupListFinishedEvent;
 import dev.tsjava.api.sdk.Ts3Functions;
 import dev.tsjava.api.sdk.VirtualServerProperties;
 import java.util.ArrayList;
@@ -13,15 +17,21 @@ import java.util.Optional;
 public final class Server {
 
     private final Ts3Functions sdk;
+    private final Requests requests;
     private final long id;
 
-    Server(Ts3Functions sdk, long id) {
+    Server(Ts3Functions sdk, Requests requests, long id) {
         this.sdk = sdk;
+        this.requests = requests;
         this.id = id;
     }
 
     Ts3Functions sdk() {
         return sdk;
+    }
+
+    Requests requests() {
+        return requests;
     }
 
     /** The connection ID ("server connection handler ID") the SDK and raw events use. */
@@ -149,8 +159,25 @@ public final class Server {
     // --- actions --------------------------------------------------------------------------
 
     /** Sends a message to the server chat. */
-    public void sendMessage(String text) {
-        sdk.requestSendServerTextMsg(id, text, null);
+    public Action<Void> sendMessage(String text) {
+        return requests.run(this, "send message", code -> sdk.requestSendServerTextMsg(id, text, code));
+    }
+
+    /**
+     * Sends a raw text to the TSJava plugin of others, who get a {@link dev.tsjava.api.event.sdk.PluginCommandEvent}.
+     * Modules usually use {@link dev.tsjava.api.peer.Peers} instead.
+     *
+     * @param target {@code CURRENT_CHANNEL}, {@code SERVER} or {@code CLIENT}
+     * @param to     the receivers for {@code CLIENT}, otherwise nobody
+     */
+    public Action<Void> sendPluginCommand(String command, dev.tsjava.api.sdk.PluginTargetMode target, Client... to) {
+        String plugin = requests.pluginId();
+        return requests.run(this, "send to other plugins", code -> {
+            if (plugin == null) {
+                throw new IllegalStateException("TeamSpeak has not finished starting the plugin");
+            }
+            sdk.sendPluginCommand(id, plugin, command, target.value(), java.util.Arrays.stream(to).mapToInt(Client::id).toArray(), code);
+        });
     }
 
     /** Shows a line in this tab's server chat, only for you. */
@@ -158,28 +185,91 @@ public final class Server {
         sdk.printMessage(id, text, dev.tsjava.api.sdk.PluginMessageTarget.SERVER);
     }
 
-    public void setNickname(String nickname) {
-        sdk.setClientSelfVariableAsString(id, ClientProperties.NICKNAME.value(), nickname);
-        sdk.flushClientSelfUpdates(id, null);
+    public Action<Void> setNickname(String nickname) {
+        return requests.run(this, "change nickname", code -> {
+            sdk.setClientSelfVariableAsString(id, ClientProperties.NICKNAME.value(), nickname);
+            sdk.flushClientSelfUpdates(id, code);
+        });
     }
 
     /** Sets you away with a message, or back (null). */
-    public void setAway(String messageOrNull) {
-        sdk.setClientSelfVariableAsInt(id, ClientPropertiesRare.AWAY.value(), messageOrNull == null ? 0 : 1);
-        sdk.setClientSelfVariableAsString(id, ClientPropertiesRare.AWAY_MESSAGE.value(), messageOrNull == null ? "" : messageOrNull);
-        sdk.flushClientSelfUpdates(id, null);
+    public Action<Void> setAway(String messageOrNull) {
+        return requests.run(this, "change away status", code -> {
+            sdk.setClientSelfVariableAsInt(id, ClientPropertiesRare.AWAY.value(), messageOrNull == null ? 0 : 1);
+            sdk.setClientSelfVariableAsString(id, ClientPropertiesRare.AWAY_MESSAGE.value(), messageOrNull == null ? "" : messageOrNull);
+            sdk.flushClientSelfUpdates(id, code);
+        });
     }
 
     /** Mutes or unmutes your microphone on this server. */
-    public void setMicrophoneMuted(boolean muted) {
-        sdk.setClientSelfVariableAsInt(id, ClientProperties.INPUT_MUTED.value(), muted ? 1 : 0);
-        sdk.flushClientSelfUpdates(id, null);
+    public Action<Void> setMicrophoneMuted(boolean muted) {
+        return requests.run(this, "mute microphone", code -> {
+            sdk.setClientSelfVariableAsInt(id, ClientProperties.INPUT_MUTED.value(), muted ? 1 : 0);
+            sdk.flushClientSelfUpdates(id, code);
+        });
     }
 
     /** Mutes or unmutes your speakers on this server. */
-    public void setSpeakersMuted(boolean muted) {
-        sdk.setClientSelfVariableAsInt(id, ClientProperties.OUTPUT_MUTED.value(), muted ? 1 : 0);
-        sdk.flushClientSelfUpdates(id, null);
+    public Action<Void> setSpeakersMuted(boolean muted) {
+        return requests.run(this, "mute speakers", code -> {
+            sdk.setClientSelfVariableAsInt(id, ClientProperties.OUTPUT_MUTED.value(), muted ? 1 : 0);
+            sdk.flushClientSelfUpdates(id, code);
+        });
+    }
+
+    // --- groups, bans, permissions, channels --------------------------------------------------
+
+    /** The server groups. */
+    public Action<List<Group>> groups() {
+        return requests.list(this, "list server groups", ServerGroupListEvent.class, e -> true,
+                e -> new Group(this, e.serverGroupID(), e.name(), Group.Kind.SERVER, e.type()), ServerGroupListFinishedEvent.class,
+                code -> sdk.requestServerGroupList(id, code));
+    }
+
+    /** The channel groups. */
+    public Action<List<Group>> channelGroups() {
+        return requests.list(this, "list channel groups", ChannelGroupListEvent.class, e -> true,
+                e -> new Group(this, e.channelGroupID(), e.name(), Group.Kind.CHANNEL, e.type()), ChannelGroupListFinishedEvent.class,
+                code -> sdk.requestChannelGroupList(id, code));
+    }
+
+    /** A regular server group by its exact name (upper and lower case do not matter); fails if there is none. */
+    public Action<Group> group(String name) {
+        return groups().map(all -> all.stream().filter(g -> g.isRegular() && g.name().equalsIgnoreCase(name)).findFirst()
+                .orElseThrow(() -> new ActionException("find server group", "there is no server group '" + name + "'")));
+    }
+
+    /** A regular channel group by its exact name; fails if there is none. */
+    public Action<Group> channelGroup(String name) {
+        return channelGroups().map(all -> all.stream().filter(g -> g.isRegular() && g.name().equalsIgnoreCase(name)).findFirst()
+                .orElseThrow(() -> new ActionException("find channel group", "there is no channel group '" + name + "'")));
+    }
+
+    /** All bans. Needs the permission to see them. */
+    public Action<List<Ban>> bans() {
+        return Ban.list(this, 0);
+    }
+
+    /** Bans somebody who may not be online by unique ID. {@code seconds} 0: forever. */
+    public Action<Void> ban(String uniqueId, long seconds, String reason) {
+        return requests.run(this, "ban", code -> sdk.banadd(id, "", "", uniqueId, "", seconds, reason == null ? "" : reason, code));
+    }
+
+    /**
+     * Your own value of a permission as far as the client knows it, by name, e.g.
+     * {@code i_client_kick_from_server_power}; 0 if you do not have it or the name is unknown.
+     */
+    public int myPermission(String permissionName) {
+        try {
+            return sdk.getClientNeededPermission(id, permissionName);
+        } catch (dev.tsjava.api.sdk.TeamSpeakException e) {
+            return 0;
+        }
+    }
+
+    /** Starts a new channel: {@code server.newChannel("Room").topic("Hello").save()}. Temporary unless you say otherwise. */
+    public ChannelEdit newChannel(String name) {
+        return new ChannelEdit(this, null).name(name);
     }
 
     @Override

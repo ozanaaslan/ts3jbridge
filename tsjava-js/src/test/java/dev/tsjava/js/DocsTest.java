@@ -27,11 +27,13 @@ class DocsTest {
             import dev.tsjava.api.*;
             import dev.tsjava.api.audio.*;
             import dev.tsjava.api.client.*;
+            import dev.tsjava.api.command.*;
             import dev.tsjava.api.event.*;
             import dev.tsjava.api.event.client.*;
             import dev.tsjava.api.event.sdk.*;
             import dev.tsjava.api.module.Module;
             import dev.tsjava.api.sdk.*;
+            import dev.tsjava.api.settings.*;
             import dev.tsjava.api.ui.*;
             import dev.tsjava.api.widget.Widget;
             import static dev.tsjava.api.widget.Element.*;

@@ -146,38 +146,90 @@ public final class Client {
     // --- actions --------------------------------------------------------------------------
 
     /** Sends a private message. */
-    public void sendMessage(String text) {
-        sdk().requestSendPrivateTextMsg(server.id(), text, id, null);
+    public Action<Void> sendMessage(String text) {
+        return server.requests().run(server, "send message", code -> sdk().requestSendPrivateTextMsg(server.id(), text, id, code));
     }
 
-    public void poke(String message) {
-        sdk().requestClientPoke(server.id(), id, message, null);
+    public Action<Void> poke(String message) {
+        return server.requests().run(server, "poke", code -> sdk().requestClientPoke(server.id(), id, message, code));
     }
 
     /** Moves this client (yourself, or someone else if you have the permission). */
-    public void moveTo(Channel channel) {
-        moveTo(channel, "");
+    public Action<Void> moveTo(Channel channel) {
+        return moveTo(channel, "");
     }
 
-    public void moveTo(Channel channel, String password) {
-        sdk().requestClientMove(server.id(), id, channel.id(), password == null ? "" : password, null);
+    public Action<Void> moveTo(Channel channel, String password) {
+        return server.requests().run(server, "move", code -> sdk().requestClientMove(server.id(), id, channel.id(), password == null ? "" : password, code));
     }
 
-    public void kickFromChannel(String reason) {
-        sdk().requestClientKickFromChannel(server.id(), id, reason, null);
+    public Action<Void> kickFromChannel(String reason) {
+        return server.requests().run(server, "kick from channel", code -> sdk().requestClientKickFromChannel(server.id(), id, reason == null ? "" : reason, code));
     }
 
-    public void kickFromServer(String reason) {
-        sdk().requestClientKickFromServer(server.id(), id, reason, null);
+    public Action<Void> kickFromServer(String reason) {
+        return server.requests().run(server, "kick from server", code -> sdk().requestClientKickFromServer(server.id(), id, reason == null ? "" : reason, code));
     }
 
     /** Mutes or unmutes this client for you only. */
-    public void setMutedByMe(boolean muted) {
-        if (muted) {
-            sdk().requestMuteClients(server.id(), new int[] {id}, null);
-        } else {
-            sdk().requestUnmuteClients(server.id(), new int[] {id}, null);
+    public Action<Void> setMutedByMe(boolean muted) {
+        return server.requests().local("mute", () -> {
+            if (muted) {
+                sdk().requestMuteClients(server.id(), new int[] {id}, null);
+            } else {
+                sdk().requestUnmuteClients(server.id(), new int[] {id}, null);
+            }
+        });
+    }
+
+    /** Bans this person. {@code seconds} 0: forever. */
+    public Action<Void> ban(long seconds, String reason) {
+        return server.requests().run(server, "ban", code -> sdk().banclient(server.id(), id, seconds, reason == null ? "" : reason, code));
+    }
+
+    /** Changes the description others see for this person. */
+    public Action<Void> setDescription(String text) {
+        return server.requests().run(server, "change description", code -> sdk().requestClientEditDescription(server.id(), id, text, code));
+    }
+
+    /** The server groups with their names. */
+    public List<Group> groups() {
+        List<Group> groups = new ArrayList<>();
+        for (long group : serverGroups()) {
+            String name;
+            try {
+                name = sdk().getServerGroupNameByID(server.id(), (int) group);
+            } catch (RuntimeException unknown) {
+                name = "";
+            }
+            groups.add(new Group(server, group, name, Group.Kind.SERVER, Group.REGULAR));
         }
+        return groups;
+    }
+
+    /** Whether this person is in the server group with this name (upper and lower case do not matter). */
+    public boolean isInGroup(String name) {
+        return groups().stream().anyMatch(g -> g.name().equalsIgnoreCase(name));
+    }
+
+    /** Permissions set for this person alone, without those from groups. */
+    public Action<List<Permission>> permissions() {
+        long db = databaseId();
+        return Permission.named(server, server.requests().list(server, "list client permissions", dev.tsjava.api.event.sdk.ClientPermListEvent.class,
+                e -> e.clientDatabaseID() == db, e -> new Permission.Raw(e.permissionID(), e.permissionValue(), e.permissionNegated() != 0, e.permissionSkip() != 0),
+                dev.tsjava.api.event.sdk.ClientPermListFinishedEvent.class, code -> sdk().requestClientPermList(server.id(), db, code)));
+    }
+
+    /** Sets a permission for this person alone. */
+    public Action<Void> setPermission(String name, int value) {
+        return server.requests().run(server, "set permission", code -> sdk().requestClientAddPerm(server.id(), databaseId(),
+                new int[] {Permission.id(server, name)}, new int[] {value}, new int[] {0}, code));
+    }
+
+    /** Removes a permission set for this person alone. */
+    public Action<Void> removePermission(String name) {
+        return server.requests().run(server, "remove permission", code -> sdk().requestClientDelPerm(server.id(), databaseId(),
+                new int[] {Permission.id(server, name)}, code));
     }
 
     // --- helpers --------------------------------------------------------------------------

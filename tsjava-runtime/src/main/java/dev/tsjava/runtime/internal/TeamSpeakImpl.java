@@ -1,11 +1,26 @@
 package dev.tsjava.runtime.internal;
 
 import dev.tsjava.api.TeamSpeak;
+import dev.tsjava.api.client.Servers;
+import dev.tsjava.api.event.EventBus;
+import dev.tsjava.api.log.Logger;
 import dev.tsjava.api.sdk.Ts3Functions;
+import java.util.function.Supplier;
 
 public final class TeamSpeakImpl implements TeamSpeak {
 
     private final Ts3Functions sdk = new Ts3FunctionsImpl();
+    private volatile Servers servers = Servers.of(sdk);
+
+    /** From now on, actions report the server's answers. */
+    public void connect(EventBus events, Supplier<String> pluginId, Logger logger) {
+        servers = Servers.of(sdk, events, pluginId, logger);
+    }
+
+    @Override
+    public Servers servers() {
+        return servers;
+    }
 
     @Override
     public void printToCurrentTab(String message) {

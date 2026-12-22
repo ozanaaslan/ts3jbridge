@@ -67,7 +67,7 @@ td code { overflow-wrap:normal; }
 <strong>TSJava</strong>
 <a href="#start">What is it?</a><a href="#learn">Learning game</a><a href="#module-js">First module in JavaScript</a><a href="#module-java">First module in Java</a><a href="#preview">Preview without TeamSpeak</a>
 <span>High level</span>
-<a href="#objects">Servers, channels, people</a><a href="#events">Events</a><a href="#commands">Chat commands</a><a href="#widgets">Widgets</a><a href="#windows">Menus and windows</a><a href="#sound">Sound and 3D</a><a href="#client">Changing the client</a>
+<a href="#objects">Servers, channels, people</a><a href="#events">Events</a><a href="#commands">Chat commands</a><a href="#results">Did it work?</a><a href="#admin">Groups, bans, permissions</a><a href="#channels">Channels and files</a><a href="#peers">Between clients</a><a href="#widgets">Widgets</a><a href="#settings">Settings, storage, timers</a><a href="#windows">Menus and windows</a><a href="#sound">Sound and 3D</a><a href="#client">Changing the client</a>
 <span>Low level</span>
 <a href="#sdk">SDK functions</a><a href="#raw">Raw events</a><a href="#qt">Qt directly</a>
 <span>Look things up</span>
@@ -88,7 +88,7 @@ td code { overflow-wrap:normal; }
 
 <section id="learn">
 <h2>Learning game</h2>
-<p>Twelve small tasks. Click the right pieces into the gaps and run the code. Your progress is saved in this browser.</p>
+<p>Thirteen small tasks. Click the right pieces into the gaps and run the code. Your progress is saved in this browser.</p>
 <div id="game">
 <div id="steps" role="group" aria-label="Tasks"></div>
 <h3 id="title"></h3><p id="task"></p>
@@ -136,7 +136,7 @@ on("poke", e =&gt; show(`${e.fromName} poked you: ${e.message}`));</pre>
     @Override
     public void onEnable() {
         events().registerListener(this);
-        teamSpeak().printToCurrentTab("Hello from Java!");
+        show("Hello from Java!");
     }
 
     @Subscribe
@@ -163,10 +163,16 @@ on("poke", e =&gt; show(`${e.fromName} poked you: ${e.message}`));</pre>
 <p>Build the jar with <code>mvn package</code> and drag it onto the Module Manager. Inside a module you can use these methods:</p>
 <div class="scroll"><table>
 <tr><th>Method</th><th>What you get</th></tr>
-<tr><td><code>teamSpeak()</code></td><td>Servers, chat output and the raw SDK</td></tr>
+<tr><td><code>show(text)</code></td><td>Writes to your chat. Only you see it</td></tr>
+<tr><td><code>teamSpeak()</code></td><td>Servers and the raw SDK</td></tr>
+<tr><td><code>commands()</code></td><td>Chat commands</td></tr>
+<tr><td><code>peers()</code></td><td>Messages to the same module at other people's clients</td></tr>
 <tr><td><code>events()</code></td><td>Subscribe to events and send your own</td></tr>
 <tr><td><code>hooks()</code></td><td>Right-click menus, hotkeys, info texts</td></tr>
 <tr><td><code>widgets()</code></td><td>Small panels in the info area</td></tr>
+<tr><td><code>settings()</code></td><td>Options in the Module Manager</td></tr>
+<tr><td><code>store()</code></td><td>Values that survive a restart</td></tr>
+<tr><td><code>timers()</code></td><td>Do something later or repeatedly</td></tr>
 <tr><td><code>ui()</code></td><td>Menus, buttons, windows and the inside of the client</td></tr>
 <tr><td><code>audio()</code></td><td>Effects, sounds and 3D positions</td></tr>
 <tr><td><code>dataFolder()</code></td><td>A folder for your files</td></tr>
@@ -210,11 +216,11 @@ server.setMicrophoneMuted(true);</pre>
 </div>
 <div class="scroll"><table>
 <tr><th>Object</th><th>Read</th><th>Do</th></tr>
-<tr><td><code>Server</code></td><td>name, channels, rootChannels, clients, self, currentChannel, findClients, clientByUid, channelNamed</td><td>sendMessage, print, setNickname, setAway, setMicrophoneMuted, setSpeakersMuted</td></tr>
-<tr><td><code>Channel</code></td><td>name, topic, description, path, parent, children, clients, maxClients, hasPassword</td><td>join, sendMessage, subscribe, unsubscribe</td></tr>
-<tr><td><code>Client</code></td><td>nickname, uniqueId, channel, isTalking, isAway, isMicrophoneMuted, serverGroups, country</td><td>sendMessage, poke, moveTo, kickFromChannel, kickFromServer, setMutedByMe</td></tr>
+<tr><td><code>Server</code></td><td>name, channels, rootChannels, clients, self, currentChannel, findClients, clientByUid, channelNamed</td><td>sendMessage, print, setNickname, setAway, setMicrophoneMuted, setSpeakersMuted, newChannel, groups, bans, ban</td></tr>
+<tr><td><code>Channel</code></td><td>name, topic, description, path, parent, children, clients, maxClients, hasPassword</td><td>join, sendMessage, subscribe, unsubscribe, edit, delete, files, upload, createFolder</td></tr>
+<tr><td><code>Client</code></td><td>nickname, uniqueId, channel, isTalking, isAway, isMicrophoneMuted, groups, isInGroup, country</td><td>sendMessage, poke, moveTo, kickFromChannel, kickFromServer, ban, setDescription, setMutedByMe</td></tr>
 </table></div>
-<p class="note">You only see people in channels you are subscribed to. Whether you may move or kick somebody is up to the server. If it refuses, you get a <code>ServerErrorEvent</code>.</p>
+<p class="note">You only see people in channels you are subscribed to. Whether you may move or kick somebody is up to the server. <a href="#results">Did it work?</a> shows how to find out.</p>
 </section>
 
 <section id="events">
@@ -261,19 +267,11 @@ command("say", msg =&gt; {
 
 // For others too. They get the answer as a message from you.
 command("time", { everyone: true }, () =&gt; new Date().toLocaleTimeString());</pre>
-<p>Java has no helper for this yet. You listen to messages:</p>
-<pre data-lang="java" data-wrap="members">@Subscribe
-public void onMessage(MessageReceivedEvent e) {
-    String[] words = e.text().trim().split("\\s+");
-    if (!words[0].equalsIgnoreCase("!ping")) {
-        return;
-    }
-    if (e.isOwn()) {
-        teamSpeak().printToCurrentTab("pong");   // only for you
-    } else {
-        e.reply("pong");                         // is sent
-    }
-}</pre>
+<p>The same in Java. The words after the command are in <code>c.args()</code>, and <code>c.number(0, 6)</code> reads the first one as a number, with 6 if it is missing:</p>
+<pre data-lang="java">commands().add("roll", c -&gt; 1 + new java.util.Random().nextInt(Math.max(1, c.number(0, 6))));
+commands().add("say", c -&gt; c.server().currentChannel().sendMessage(c.text()));
+commands().addForEveryone("time", c -&gt; java.time.LocalTime.now().withNano(0));</pre>
+<p>What the function returns becomes the answer. Return nothing (<code>null</code> in Java) for no answer. If you return an action such as <code>sendMessage(...)</code>, you only get an answer when it fails.</p>
 <h3>TSJava's own commands</h3>
 <p>Type these into the chat with a slash:</p>
 <div class="scroll"><table>
@@ -284,6 +282,120 @@ public void onMessage(MessageReceivedEvent e) {
 <tr><td><code>/tsjava survey</code></td><td>Writes down which internal classes your client has</td></tr>
 <tr><td><code>/tsjava diag</code></td><td>Information for troubleshooting</td></tr>
 </table></div>
+</section>
+
+<section id="results">
+<h2>Did it work?</h2>
+<p>A kick, a move or a message is only a request. The server decides and answers a moment later. Everything you do on a server, channel or person returns an action, and you can wait for its answer:</p>
+<div class="tabs">
+<pre data-lang="js">const anna = server.findClients("anna")[0];
+anna?.kickFromChannel("Too loud")
+    .then(() =&gt; show("Kicked"))
+    .catch(e =&gt; show("Not possible: " + e.reason, e.missingPermission));
+
+// One after the other
+server.channelNamed("Games")?.join()
+    .then(() =&gt; server.currentChannel.sendMessage("Hello everybody"));</pre>
+<pre data-lang="java">Server server = teamSpeak().servers().current().orElseThrow();
+Client anna = server.findClients("anna").get(0);
+anna.kickFromChannel("Too loud")
+        .onDone(x -&gt; show("Kicked"))
+        .onError(e -&gt; show("Not possible: " + e.reason() + " " + e.missingPermission()));
+
+// One after the other
+server.channelNamed("Games").orElseThrow().join()
+        .then(x -&gt; server.currentChannel().sendMessage("Hello everybody"));</pre>
+</div>
+<ul>
+<li>You don't have to look at the answer. If nobody handles an error, TeamSpeak shows it as usual.</li>
+<li><code>e.missingPermission</code> is the name of the permission you lack, for example <code>i_client_kick_from_channel_power</code>. It is empty if the server did not say.</li>
+<li>In Java, never wait for an action on TeamSpeak's thread, for example in an event. The answer needs that same thread. Use <code>then</code>.</li>
+</ul>
+</section>
+
+<section id="admin">
+<h2>Groups, bans, permissions</h2>
+<p>What the server has to look up arrives later, so these are actions too.</p>
+<div class="tabs">
+<pre data-lang="js">server.groups().then(all =&gt; show(all.filter(g =&gt; g.isRegular).map(g =&gt; g.name).join(", ")));
+
+const anna = server.findClients("anna")[0];
+if (anna) {
+    show(anna.groups.map(g =&gt; g.name).join(", "));
+    server.group("Guest").then(g =&gt; g.add(anna)).catch(e =&gt; show(e.message));
+    server.channelGroup("Operator").then(g =&gt; g.add(anna));   // in their current channel
+    anna.ban(10 * 60, "Spam");                                // seconds, 0 = forever
+}
+
+server.bans().then(bans =&gt; bans.filter(b =&gt; b.reason === "Spam").forEach(b =&gt; b.remove()));</pre>
+<pre data-lang="java">Server server = teamSpeak().servers().current().orElseThrow();
+Client anna = server.findClients("anna").get(0);
+
+server.group("Guest").then(g -&gt; g.add(anna)).onError(e -&gt; show(e.getMessage()));
+server.group("Guest").then(Group::members)
+        .onDone(members -&gt; members.forEach(m -&gt; logger().info("{}", m.nickname())));
+server.group("Guest").then(g -&gt; g.setPermission("i_client_talk_power", 20));
+anna.permissions().onDone(list -&gt; list.forEach(p -&gt; logger().info("{} = {}", p.name(), p.value())));
+
+anna.ban(10 * 60, "Spam");       // seconds, 0 = forever
+server.bans().onDone(bans -&gt; bans.stream().filter(b -&gt; b.reason().equals("Spam")).forEach(Ban::remove));</pre>
+</div>
+<p class="note">Groups and permissions change what people may do on a real server. Try such modules on a test server first.</p>
+</section>
+
+<section id="channels">
+<h2>Channels and files</h2>
+<p>Collect the settings first, then <code>save()</code> sends them. A new channel is temporary unless you call <code>permanent()</code> or <code>semiPermanent()</code>.</p>
+<div class="tabs">
+<pre data-lang="js">server.newChannel("Movie night").topic("8 pm").maxClients(10).save()
+    .then(channel =&gt; channel.sendMessage("Welcome"))
+    .catch(e =&gt; show(e.message));
+
+server.currentChannel.edit().description("Rules: be nice").save();
+
+// Files are read from and saved to the module's folder
+const channel = server.currentChannel;
+channel.upload(file("cat.png"), "/pictures").then(() =&gt; show("Uploaded"));
+channel.files("/pictures").then(files =&gt; files.forEach(f =&gt; {
+    if (f.name.endsWith(".png")) f.download(file());
+}));</pre>
+<pre data-lang="java">Server server = teamSpeak().servers().current().orElseThrow();
+server.newChannel("Movie night").topic("8 pm").maxClients(10).under(server.currentChannel()).save()
+        .then(Channel::join)
+        .onError(e -&gt; show(e.getMessage()));
+
+Channel channel = server.currentChannel();
+channel.edit().description("Rules: be nice").save();
+channel.createFolder("/pictures")
+        .then(x -&gt; channel.upload(dataFolder().resolve("cat.png"), "/pictures"));
+channel.files("/pictures").onDone(files -&gt; files.forEach(f -&gt; f.download(dataFolder())));</pre>
+</div>
+<p class="note">Uploads and downloads replace files with the same name. Files in channels with a password do not work yet.</p>
+</section>
+
+<section id="peers">
+<h2>Between clients</h2>
+<p>Your module can talk to the same module in other people's clients. Nothing shows up in the chat. This is how games, shared notes or a shared drawing board work.</p>
+<div class="tabs">
+<pre data-lang="js">let note = "";
+const board = widget("Shared note", w =&gt; [
+    w.text(note || "Nothing here yet"),
+    w.input("Write something", text =&gt; { note = text; peers.send({ note: text }); })
+]);
+peers.on((from, data) =&gt; { note = `${from.nickname}: ${data.note}`; board.update(); });</pre>
+<pre data-lang="java">peers().onMessage((from, text) -&gt; show(from.nickname() + " sent " + text));
+peers().send("hello");                          // everybody in your channel
+
+Server server = teamSpeak().servers().current().orElseThrow();
+peers().sendToServer(server, "hello");          // everybody on the server
+peers().sendTo(server.clients().get(0), "hi");  // one person</pre>
+</div>
+<ul>
+<li>In JavaScript you send any value that JSON can hold, in Java a text.</li>
+<li>A message can have 8,000 bytes. Servers disconnect clients that send too much, so send changes instead of a constant stream.</li>
+<li>Only people with TSJava and your module get it. The module needs the same <code>@id</code> everywhere, or the same file name if it has none.</li>
+<li>Anybody can send anything. Treat what arrives like a chat message from a stranger, and never let it move files or run code.</li>
+</ul>
 </section>
 
 <section id="widgets">
@@ -329,6 +441,43 @@ widget.updateEvery(1);    // draw again every second</pre>
 <p>Choose <b>Plugins → Edit widgets</b>. Drag a widget to move it, or drag its blue corner to resize it. Under <b>Widgets ▾</b> you can hide single widgets, put them above the info text or reset their positions. Click <b>Done</b> when you are finished. Everything is saved.</p>
 </section>
 
+<section id="settings">
+<h2>Settings, storage, timers</h2>
+<p><b>Settings</b> are for the user: name your options, and the Module Manager shows them on the <b>Settings</b> page of your module. Changes are saved at once.</p>
+<div class="tabs">
+<pre data-lang="js">const options = settings({
+    greeting: { label: "Greeting", value: "Hello", help: "The name is added at the end" },
+    loud: { label: "Write in capitals", value: false },
+    pause: { label: "Seconds to wait", value: 2, min: 0, max: 60 },
+    where: { label: "Where", value: "Only for me", options: ["Only for me", "Private message"] }
+}, (name, value) =&gt; log(name, "is now", value));
+
+on("join", e =&gt; show(options.greeting, e.client.nickname));</pre>
+<pre data-lang="java">Setting&lt;String&gt; greeting = settings().text("greeting", "Greeting", "Hello").help("The name is added at the end");
+Setting&lt;Boolean&gt; loud = settings().check("loud", "Write in capitals", false);
+Setting&lt;Integer&gt; pause = settings().number("pause", "Seconds to wait", 2, 0, 60);
+Setting&lt;String&gt; where = settings().choice("where", "Where", "Only for me", "Only for me", "Private message");
+
+loud.onChange(on -&gt; logger().info("Capitals: {}", on));
+show(greeting.get());</pre>
+</div>
+<p>The first value decides what is shown: a checkbox, a number, a text field or, with options, a list. Settings are saved as plain text, so don't ask for passwords there.</p>
+<p><b>Storage</b> is for the module: counters, lists, whatever it should remember. <b>Timers</b> do something later or again and again, and end with the module.</p>
+<div class="tabs">
+<pre data-lang="js">store.set("visits", store.get("visits", 0) + 1);
+
+after(5, () =&gt; show("Five seconds later"));
+const clock = every(60, () =&gt; log("One more minute"));
+after(600, () =&gt; clock.stop());</pre>
+<pre data-lang="java">store().set("visits", store().get("visits", 0) + 1);
+store().set("friends", java.util.List.of("Anna", "Ben"));
+
+timers().after(5, () -&gt; show("Five seconds later"));
+Subscription clock = timers().every(60, () -&gt; logger().info("One more minute"));
+timers().after(600, clock::unsubscribe);</pre>
+</div>
+</section>
+
 <section id="windows">
 <h2>Menus and windows</h2>
 <div class="tabs">
@@ -340,7 +489,7 @@ clientInfo(c =&gt; c.isAway ? "Away: " + c.awayMessage : null);</pre>
 hooks().channelMenu("Go here", Channel::join);
 hooks().clientInfo(c -&gt; c.isAway() ? "Away: " + c.awayMessage() : null);
 
-ui().menu("Tools").addAction("Hello", () -&gt; teamSpeak().printToCurrentTab("Hello"));
+ui().menu("Tools").addAction("Hello", () -&gt; show("Hello"));
 ui().addToolBarButton("Java", "Shows my window",
         () -&gt; ui().window("My window", 400, 300, () -&gt; new javax.swing.JLabel("Swing in TeamSpeak")));
 ui().embed(Section.CHAT_TABS, Placement.TAB, () -&gt; new javax.swing.JTextArea()).setTitle("Notes");
@@ -398,7 +547,7 @@ client.first("QTreeView").thenAccept(tree -&gt; tree.orElseThrow().items()
 
 <section id="sdk">
 <h2>SDK functions</h2>
-<p><code>teamSpeak().sdk()</code> has every function of the TeamSpeak plugin SDK under its original name. Use it when the high-level objects cannot do something yet, such as bans, server groups, files or creating channels.</p>
+<p><code>teamSpeak().sdk()</code> has every function of the TeamSpeak plugin SDK under its original name. Use it when the high-level objects cannot do something yet, such as whisper lists, temporary passwords or privilege keys.</p>
 <ul>
 <li>Almost every function first wants the ID of the connection (<code>server.id()</code>).</li>
 <li>Read values with <code>get…VariableAsString</code> or <code>AsInt</code> and a constant with <code>.value()</code>.</li>
@@ -448,7 +597,7 @@ public void noPokes(ClientPokeEvent e) {
     e.setCancelled(true);
 }</pre>
 <ul>
-<li>You can cancel text messages, pokes and server errors with <code>setCancelled(true)</code>. Only Java can do this.</li>
+<li>You can cancel text messages and pokes with <code>setCancelled(true)</code>. Server errors only if they answer a request with a <code>returnCode</code>. Only Java can do this.</li>
 <li>Order: <code>LOWEST</code> runs first, <code>MONITOR</code> last. In <code>MONITOR</code> you should only watch.</li>
 <li>Audio events such as <code>EditCapturedVoiceDataEvent</code> arrive very often, and only if you subscribe to exactly that type. <code>audio()</code> is usually the better choice.</li>
 <li>Events run on TeamSpeak's thread. Do not compute or load anything slow there, start a thread of your own for that.</li>
@@ -484,8 +633,7 @@ command("remind", (msg, minutes) =&gt; {
 command("bring", (msg, name = "") =&gt; {
     const found = server.findClients(name);
     if (found.length !== 1) return `${found.length} matches, please be more precise`;
-    found[0].moveTo(server.currentChannel);
-    return `Bringing ${found[0].nickname}`;
+    return found[0].moveTo(server.currentChannel);   // you get an answer if it fails
 });</pre>
 <h3>Channel poll</h3>
 <pre data-lang="js">let votes = null;
@@ -525,6 +673,9 @@ widget("Soundboard", w =&gt; sounds.map(k =&gt; w.button(k, () =&gt; audio.speak
 <tr><th>Function</th><th>What it does</th></tr>
 <tr><td><code>show(...)</code>, <code>log(...)</code></td><td>Write to your chat (only you see it) or to the log</td></tr>
 <tr><td><code>command(name, {everyone}, fn)</code></td><td>Chat command</td></tr>
+<tr><td><code>action.then(fn)</code>, <code>action.catch(fn)</code></td><td>When something you did worked, or did not</td></tr>
+<tr><td><code>peers.send(value)</code>, <code>peers.sendTo(client, value)</code>, <code>peers.sendToServer(value)</code>, <code>peers.on(fn)</code></td><td>Talk to the same module at other people's clients</td></tr>
+<tr><td><code>file(name)</code></td><td>A file in the module's folder, for <code>upload</code> and <code>download</code></td></tr>
 <tr><td><code>on(event, fn)</code></td><td>Listen to an event</td></tr>
 <tr><td><code>every(seconds, fn)</code>, <code>after(seconds, fn)</code></td><td>Repeat, or once later</td></tr>
 <tr><td><code>onStop(fn)</code></td><td>When the module is switched off</td></tr>
@@ -539,6 +690,7 @@ widget("Soundboard", w =&gt; sounds.map(k =&gt; w.button(k, () =&gt; audio.speak
 <tr><td><code>change(class, property, value)</code></td><td>Change parts of the client</td></tr>
 <tr><td><code>intercept(class, event, fn)</code></td><td>See and stop clicks and keys before the client does</td></tr>
 <tr><td><code>onSignal</code>, <code>onObject</code></td><td>Listen to parts of the client</td></tr>
+<tr><td><code>settings({name: value}, fn)</code></td><td>Options in the Module Manager. A value can also be <code>{label, value, help, min, max, options}</code></td></tr>
 <tr><td><code>store.get(key, fallback)</code>, <code>store.set(key, value)</code></td><td>Values that survive restarts</td></tr>
 <tr><td><code>server</code>, <code>servers</code>, <code>me</code></td><td>Current server, all servers, you</td></tr>
 <tr><td><code>sdk</code>, <code>ui</code>, <code>module</code></td><td>The Java API behind it</td></tr>
@@ -564,7 +716,7 @@ widget("Soundboard", w =&gt; sounds.map(k =&gt; w.button(k, () =&gt; audio.speak
 <details><summary>My module does nothing. Where do I see why?</summary><p>Open the Module Manager. A failed module shows the reason there. Details are in <code>tsjava/logs/latest.log</code>. For more output, add <code>-Dtsjava.debug=true</code> to <code>jvm.options</code> and restart TeamSpeak.</p></details>
 <details><summary>My right-click entry or hotkey is missing</summary><p>TeamSpeak reads both only when it starts. Restart the client once.</p></details>
 <details><summary>Why don't I see everybody on the server?</summary><p>The server only reports people in channels you are subscribed to. Subscribe to all channels in the client or use <code>channel.subscribe()</code>.</p></details>
-<details><summary>Kicking or moving somebody just doesn't happen</summary><p>You probably lack the permission. The server then answers with a <code>ServerErrorEvent</code>. A convenient result directly on the action is planned.</p></details>
+<details><summary>Kicking or moving somebody just doesn't happen</summary><p>You probably lack the permission. Add <code>.catch(e =&gt; show(e.message))</code> in JavaScript or <code>.onError(e -&gt; show(e.getMessage()))</code> in Java to see why.</p></details>
 <details><summary>Can a module crash TeamSpeak?</summary><p>Scripts run on a thread of their own and are stopped after ten seconds, so an endless loop does not freeze anything. Java modules run in the same process as the client. With <code>withQt</code> or slow sound effects they can disturb it.</p></details>
 <details><summary>Are modules safe?</summary><p>Not by themselves. Modules and scripts have the same rights as TeamSpeak and can also read your files. Only install what you know or whose author you trust.</p></details>
 <details><summary>Which JavaScript works?</summary><p>Modern JavaScript with arrow functions, template strings, <code>?.</code> and <code>??</code>. Not included are <code>class</code>, <code>async/await</code>, <code>for (const … of …)</code> (use <code>let</code>), rest parameters and <code>f(...list)</code>. Browser features such as <code>document</code> or <code>fetch</code> do not exist.</p></details>

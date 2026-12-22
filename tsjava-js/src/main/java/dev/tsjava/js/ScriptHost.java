@@ -5,6 +5,7 @@ import dev.tsjava.api.audio.AudioClip;
 import dev.tsjava.api.audio.Effects;
 import dev.tsjava.api.audio.LocalSound;
 import dev.tsjava.api.audio.Sound;
+import dev.tsjava.api.client.Action;
 import dev.tsjava.api.client.Client;
 import dev.tsjava.api.client.Server;
 import dev.tsjava.api.event.Event;
@@ -19,6 +20,7 @@ import dev.tsjava.api.event.client.ServerConnectedEvent;
 import dev.tsjava.api.event.client.ServerDisconnectedEvent;
 import dev.tsjava.api.event.client.TalkingChangedEvent;
 import dev.tsjava.api.module.ModuleContext;
+import dev.tsjava.api.settings.Setting;
 import dev.tsjava.api.ui.Ui;
 import dev.tsjava.api.widget.Element;
 import dev.tsjava.api.widget.Widget;
@@ -98,6 +100,11 @@ public final class ScriptHost {
         context.teamSpeak().printToCurrentTab(text);
     }
 
+    /** A file in the module's folder. */
+    public Path file(String name) {
+        return context.dataFolder().resolve(name);
+    }
+
     public void log(String text) {
         context.logger().info("{}", text);
     }
@@ -146,17 +153,40 @@ public final class ScriptHost {
             args.addAll(words.subList(1, words.size()));
             engine.post(() -> {
                 Object answer = engine.call(handler, args.toArray());
-                if (answer == null) {
-                    return;
-                }
-                // The answer goes to whoever asked: you see it locally, others get a message.
-                if (msg.isOwn()) {
-                    show("[b]" + name() + ":[/b] " + text(answer));
-                } else {
-                    msg.reply(text(answer));
+                if (answer instanceof ActionObject a) {
+                    a.action().onError(e -> answer(msg, e.getMessage())); // command("kick", ...) => client.kickFromServer("...")
+                } else if (answer != null) {
+                    answer(msg, text(answer));
                 }
             });
         });
+    }
+
+    /** The answer goes to whoever asked: you see it locally, others get a message. */
+    private void answer(MessageReceivedEvent msg, String text) {
+        if (msg.isOwn()) {
+            show("[b]" + name() + ":[/b] " + text);
+        } else {
+            msg.reply(text);
+        }
+    }
+
+    // ---- the same module at other people's clients ----------------------------------------------
+
+    public Action<Void> sendToPeers(String json) {
+        return context.peers().send(json);
+    }
+
+    public Action<Void> sendToServerPeers(String json) {
+        return context.peers().sendToServer(server(), json);
+    }
+
+    public Action<Void> sendToPeer(Client client, String json) {
+        return context.peers().sendTo(client, json);
+    }
+
+    public Subscription onPeer(Function f) {
+        return context.peers().onMessage((from, json) -> engine.post(f, from, json));
     }
 
     // ---- time ------------------------------------------------------------------------------
@@ -370,6 +400,47 @@ public final class ScriptHost {
         } catch (ExecutionException | TimeoutException | java.util.concurrent.CancellationException e) {
             context.logger().warn("Widget handler did not finish: {}", e.toString());
         }
+    }
+
+    // ---- settings --------------------------------------------------------------------------------
+
+    /** The kind follows from the first value: true/false, a number, a text, or one of the options. */
+    public Setting<?> setting(String id, String label, Object value, String[] options, Double min, Double max, String help) {
+        Setting<?> setting;
+        if (options != null) {
+            setting = context.settings().choice(id, label, String.valueOf(value), options);
+        } else if (value instanceof Boolean b) {
+            setting = context.settings().check(id, label, b);
+        } else if (value instanceof Number n) {
+            setting = context.settings().number(id, label, whole(id, n), whole(id, min == null ? Math.min(0, n.doubleValue()) : min),
+                    whole(id, max == null ? Math.max(100, n.doubleValue()) : max));
+        } else if (value instanceof CharSequence s) {
+            setting = context.settings().text(id, label, s.toString());
+        } else {
+            throw new IllegalArgumentException("Setting '" + id + "' needs a value: a text, a number, true or false");
+        }
+        return help.isEmpty() ? setting : setting.help(help);
+    }
+
+    @SuppressWarnings("unchecked")
+    public void changeSetting(Setting<?> setting, Object value) {
+        Object v = setting.get() instanceof Integer && value instanceof Number n ? (Object) whole("number", n)
+                : value instanceof CharSequence s ? s.toString() : value;
+        if (v == null || v.getClass() != setting.get().getClass()) {
+            throw new IllegalArgumentException("This setting cannot become " + value);
+        }
+        ((Setting<Object>) setting).set(v);
+    }
+
+    public void onSetting(Setting<?> setting, Function f) {
+        setting.onChange(v -> engine.post(f, v));
+    }
+
+    private static int whole(String id, Number n) {
+        if (n.doubleValue() != n.intValue()) {
+            throw new IllegalArgumentException("Setting '" + id + "' can only be a whole number, not " + n);
+        }
+        return n.intValue();
     }
 
     // ---- storage --------------------------------------------------------------------------------

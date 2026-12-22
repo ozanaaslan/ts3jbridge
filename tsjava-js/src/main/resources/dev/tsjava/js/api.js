@@ -125,6 +125,42 @@
         return { update: function () { w.update(); }, remove: function () { w.remove(); } };
     };
 
+    // --- the same module at other people's clients; any value JSON can hold
+    global.peers = {
+        send: function (v) { return host.sendToPeers(JSON.stringify(v)); },
+        sendToServer: function (v) { return host.sendToServerPeers(JSON.stringify(v)); },
+        sendTo: function (client, v) { return host.sendToPeer(client, JSON.stringify(v)); },
+        on: function (f) {
+            fn(f, "peers.on(...)");
+            return handle(host.onPeer(function (from, json) {
+                var v;
+                try { v = JSON.parse(json); } catch (e) { return; } // not from this module
+                f(from, v);
+            }));
+        }
+    };
+
+    // --- files in the module's folder, for channel.upload(...) and file.download(...)
+    global.file = function (name) { return host.file(name || ""); };
+
+    // --- options in the module manager: settings({ greeting: "Hello", size: { label: "Size", value: 5, min: 1, max: 9 } })
+    global.settings = function (options, changed) {
+        if (changed !== undefined) fn(changed, "settings({...}, ...)");
+        var result = {};
+        Object.keys(options).forEach(function (id) {
+            var o = options[id];
+            if (o === null || typeof o !== "object") o = { value: o };
+            var s = host.setting(id, o.label || id, o.value, o.options || null, amount(o.min), amount(o.max), o.help || "");
+            if (changed) host.onSetting(s, function (v) { changed(id, v); });
+            Object.defineProperty(result, id, {
+                get: function () { return s.get(); },
+                set: function (v) { host.changeSetting(s, v); },
+                enumerable: true
+            });
+        });
+        return result;
+    };
+
     // --- values that survive a restart (config/<module>/store.json)
     var data = null;
     function store() { return data === null ? (data = JSON.parse(host.readStore())) : data; }

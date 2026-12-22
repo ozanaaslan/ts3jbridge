@@ -67,9 +67,9 @@ public final class ExampleModule extends Module {
         ui().whenReady(() -> logger().info("TeamSpeak UI ready, Qt layer available: {}", ui().isAvailable()));
 
         // The client's own extension points: right-click menus, hotkeys, info panel
-        hooks().clientMenu("Example: who is this?", c -> show(c.nickname() + " is in " + c.channel().name() + ", client ID " + c.id()));
-        hooks().channelMenu("Example: about this channel", c -> show(String.join(" / ", c.path()) + ": " + c.clients().size() + " clients you can see"));
-        hooks().hotkey("hello", "Example module: say hello", () -> show("Hello from your hotkey"));
+        hooks().clientMenu("Example: who is this?", c -> say(c.nickname() + " is in " + c.channel().name() + ", client ID " + c.id()));
+        hooks().channelMenu("Example: about this channel", c -> say(String.join(" / ", c.path()) + ": " + c.clients().size() + " clients you can see"));
+        hooks().hotkey("hello", "Example module: say hello", () -> say("Hello from your hotkey"));
         hooks().clientInfo(c -> "Client ID " + c.id() + (c.isTalking() ? ", talking" : ""));
         hooks().channelInfo(c -> "Path: " + String.join(" / ", c.path()).replace("[", "\\["));
         ui().objects().onObject("QDialog", d -> logger().info("Dialog opened: {} \"{}\"", d.className(), d.objectName()));
@@ -115,7 +115,7 @@ public final class ExampleModule extends Module {
         Client me = server.self();
         logger().info("[objects] Connected to \"{}\" as {} in \"{}\"; {} channels, {} clients visible",
                 server.name(), me.nickname(), String.join(" / ", me.channel().path()), server.channels().size(), server.clients().size());
-        show("You are " + me.nickname() + " in " + me.channel().name() + ". Try writing !ping in the channel chat.");
+        say("You are " + me.nickname() + " in " + me.channel().name() + ". Try writing !ping in the channel chat.");
         for (Channel top : server.rootChannels()) {
             logger().info("[objects]   {} ({} clients{})", top.name(), top.clients().size(), top.children().isEmpty() ? "" : ", " + top.children().size() + " sub-channels");
         }
@@ -137,7 +137,7 @@ public final class ExampleModule extends Module {
         logger().info("[objects] {} moved {} -> {}{}", e.isSelf() ? "You" : e.client().nickname(), e.from().name(), e.to().name(),
                 e.by() == null ? "" : (e.wasKicked() ? " (kicked by " : " (by ") + e.by().nickname() + ")");
         if (e.isSelf()) {
-            show("You moved from " + e.from().name() + " to " + e.to().name() + " (" + e.to().clients().size() + " clients there).");
+            say("You moved from " + e.from().name() + " to " + e.to().name() + " (" + e.to().clients().size() + " clients there).");
         }
     }
 
@@ -148,7 +148,7 @@ public final class ExampleModule extends Module {
             return;
         }
         if (e.isOwn()) {
-            show("pong"); // only on your screen, nothing is sent
+            say("pong"); // only on your screen, nothing is sent
         } else if (e.kind() == MessageReceivedEvent.Kind.PRIVATE) {
             e.reply("pong from TSJava");
         }
@@ -157,7 +157,7 @@ public final class ExampleModule extends Module {
     @Subscribe
     public void onPoked(PokedEvent e) {
         logger().info("[objects] {} poked you: {}", e.fromName(), e.message());
-        show(e.fromName() + " poked you: " + e.message());
+        say(e.fromName() + " poked you: " + e.message());
     }
 
     @Subscribe
@@ -210,7 +210,7 @@ public final class ExampleModule extends Module {
 
     /** Adds a line to the dock's event list (any thread). */
     /** Prints a line into the current chat tab, visible only to you. */
-    private void show(String text) {
+    private void say(String text) {
         // Names and messages come from other people: keep their BBCode from being rendered.
         teamSpeak().printToCurrentTab("[color=green][b]Example:[/b][/color] " + text.replace("[", "\\["));
     }

@@ -60,11 +60,11 @@ public final class MessageReceivedEvent extends ServerEvent {
     }
 
     /** Replies where the message came from: privately, in the channel or in the server chat. */
-    public void reply(String text) {
-        switch (kind) {
+    public dev.tsjava.api.client.Action<Void> reply(String text) {
+        return switch (kind) {
             case PRIVATE -> from.sendMessage(text);
             case CHANNEL -> server().currentChannel().sendMessage(text);
             case SERVER -> server().sendMessage(text);
-        }
+        };
     }
 }

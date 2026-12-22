@@ -10,6 +10,8 @@ import dev.tsjava.api.event.sdk.HotkeyEvent;
 import dev.tsjava.api.event.sdk.MenuItemEvent;
 import dev.tsjava.api.hook.Hooks;
 import dev.tsjava.api.log.Logger;
+import dev.tsjava.api.sdk.TeamSpeakException;
+import dev.tsjava.api.sdk.Ts3Errors;
 import dev.tsjava.api.sdk.PluginItemType;
 import dev.tsjava.api.sdk.PluginMenuType;
 import java.nio.charset.StandardCharsets;
@@ -82,6 +84,11 @@ public final class HookRegistry {
         return read(menus);
     }
 
+    /** The ID TeamSpeak gave this plugin, null until it asked for the menus. */
+    public synchronized String pluginId() {
+        return pluginId;
+    }
+
     /** Lines "keyword TAB description". */
     public synchronized String readHotkeys() {
         hotkeysRead = true;
@@ -119,7 +126,11 @@ public final class HookRegistry {
                     sb.append(sb.isEmpty() ? "" : "\n").append(text);
                 }
             } catch (Throwable t) {
-                info.logger.error("Info text failed", t);
+                if (t instanceof TeamSpeakException e && e.errorCode() == Ts3Errors.ERROR_not_connected) {
+                    info.logger.debug("No info text, the connection was just closed"); // TeamSpeak still asks once
+                } else {
+                    info.logger.error("Info text failed", t);
+                }
             }
         }
         return sb.isEmpty() ? null : sb.toString();

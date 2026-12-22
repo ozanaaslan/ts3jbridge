@@ -55,6 +55,7 @@ public final class ManagerPanel extends JPanel {
     private final JTextArea log = new JTextArea();
     private final JTabbedPane tabs = new JTabbedPane();
     private final JLabel status = new JLabel(" ");
+    private final SettingsPage settings = new SettingsPage(this::setStatus);
     private final JButton enableButton = new JButton("Disable");
     private final JButton reloadButton = new JButton("Reload");
     private final JButton removeButton = new JButton("Remove…");
@@ -120,6 +121,7 @@ public final class ManagerPanel extends JPanel {
 
         tabs.addTab("Details", detailPanel);
         tabs.addTab("Log", new JScrollPane(log));
+        tabs.addTab("Settings", settings);
         tabs.addChangeListener(e -> refreshLog());
 
         JSplitPane split = new JSplitPane(JSplitPane.VERTICAL_SPLIT, new JScrollPane(table), tabs);
@@ -147,8 +149,9 @@ public final class ManagerPanel extends JPanel {
 
         modules.addChangeListener(() -> SwingUtilities.invokeLater(this::refresh));
         Timer logTimer = new Timer(2000, e -> {
-            if (isShowing() && tabs.getSelectedIndex() == 1) {
-                refreshLog();
+            if (isShowing()) {
+                refreshLog(); // only does something while its tab is open
+                refreshSettings();
             }
         });
         logTimer.start();
@@ -315,7 +318,19 @@ public final class ManagerPanel extends JPanel {
             details.setCaretPosition(0);
         }
         refreshLog();
+        refreshSettings();
         updateButtons();
+    }
+
+    private void refreshSettings() {
+        Optional<dev.tsjava.runtime.module.SettingsImpl> page = selected().flatMap(m -> modules.settings(id(m)));
+        int tab = tabs.indexOfComponent(settings);
+        tabs.setEnabledAt(tab, page.isPresent());
+        tabs.setToolTipTextAt(tab, page.isPresent() ? null : "This module has no settings, or it is not running");
+        if (page.isEmpty() && tabs.getSelectedIndex() == tab) {
+            tabs.setSelectedIndex(0);
+        }
+        settings.show(page.orElse(null));
     }
 
     private void updateButtons() {

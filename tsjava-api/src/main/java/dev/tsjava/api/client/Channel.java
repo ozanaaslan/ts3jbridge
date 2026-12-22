@@ -143,25 +143,59 @@ public final class Channel {
     // --- actions --------------------------------------------------------------------------
 
     /** Moves you into this channel. */
-    public void join() {
-        join("");
+    public Action<Void> join() {
+        return join("");
     }
 
-    public void join(String password) {
-        sdk().requestClientMove(server.id(), sdk().getClientID(server.id()), id, password == null ? "" : password, null);
+    public Action<Void> join(String password) {
+        return server.requests().run(server, "join", code -> sdk().requestClientMove(server.id(), sdk().getClientID(server.id()), id, password == null ? "" : password, code));
     }
 
     /** Sends a message to this channel's chat; the server only allows it for the channel you are in. */
-    public void sendMessage(String text) {
-        sdk().requestSendChannelTextMsg(server.id(), text, id, null);
+    public Action<Void> sendMessage(String text) {
+        return server.requests().run(server, "send message", code -> sdk().requestSendChannelTextMsg(server.id(), text, id, code));
     }
 
-    public void subscribe() {
-        sdk().requestChannelSubscribe(server.id(), new long[] {id}, null);
+    public Action<Void> subscribe() {
+        return server.requests().run(server, "subscribe", code -> sdk().requestChannelSubscribe(server.id(), new long[] {id}, code));
     }
 
-    public void unsubscribe() {
-        sdk().requestChannelUnsubscribe(server.id(), new long[] {id}, null);
+    public Action<Void> unsubscribe() {
+        return server.requests().run(server, "unsubscribe", code -> sdk().requestChannelUnsubscribe(server.id(), new long[] {id}, code));
+    }
+
+    /** Starts changing this channel: {@code channel.edit().topic("New topic").save()}. */
+    public ChannelEdit edit() {
+        return new ChannelEdit(server, this);
+    }
+
+    /** Deletes the channel. {@code force}: also with people in it. */
+    public Action<Void> delete(boolean force) {
+        return server.requests().run(server, "delete channel", code -> sdk().requestChannelDelete(server.id(), id, force ? 1 : 0, code));
+    }
+
+    // --- files ----------------------------------------------------------------------------
+
+    /** The files and folders in a folder of this channel; {@code "/"} is the top. */
+    public Action<List<RemoteFile>> files(String folder) {
+        String path = RemoteFile.folder(folder);
+        return server.requests().list(server, "list files", dev.tsjava.api.event.sdk.FileListEvent.class, e -> e.channelID() == id && RemoteFile.folder(e.path()).equals(path),
+                e -> new RemoteFile(this, path, e.name(), e.size(), java.time.Instant.ofEpochSecond(e.datetime()), e.type() == 0),
+                dev.tsjava.api.event.sdk.FileListFinishedEvent.class, code -> sdk().requestFileList(server.id(), id, "", RemoteFile.sdkPath(path), code));
+    }
+
+    /** Uploads a file into a folder of this channel, replacing one with the same name. Done when the transfer is. */
+    public Action<Void> upload(java.nio.file.Path file, String folder) {
+        String remote = RemoteFile.folder(folder) + file.getFileName();
+        return server.requests().transfer(server, "upload " + file.getFileName(), code -> sdk().sendFile(server.id(), id, "", remote, 1, 0,
+                file.toAbsolutePath().getParent().toString(), code));
+    }
+
+    /** Creates a folder, e.g. {@code "/pictures"}. */
+    public Action<Void> createFolder(String folder) {
+        String path = RemoteFile.folder(folder);
+        return server.requests().run(server, "create folder", code -> sdk().requestCreateDirectory(server.id(), id, "",
+                RemoteFile.sdkPath(path), code));
     }
 
     // --- helpers --------------------------------------------------------------------------

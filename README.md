@@ -165,7 +165,7 @@ toolbar buttons, docks, separate windows, and panels embedded in sections of the
 `clientAction("Connections", "Disconnect from Current")`.
 
 ```java
-ui().menu("Tools").addAction("Say hello", () -> teamSpeak().printToCurrentTab("Hello"));
+ui().menu("Tools").addAction("Say hello", () -> show("Hello"));
 ui().addToolBarButton("Java", "Show my panel", this::togglePanel);
 ui().embed(Section.CHAT_TABS, Placement.TAB, MyPanel::new).setTitle("Java");
 Panel dock = ui().dock("My panel", DockArea.RIGHT, MyPanel::new);
@@ -247,6 +247,28 @@ cover (`describe()` prints the widget tree). Inside TeamSpeak, QtJambi has two t
 - Never pass a lambda to `QTimer.singleShot`. When it fires, it crashes the client. Schedule on
   a Java thread, then post back to the UI thread with `withQt`.
 
+### Results, commands and other clients
+
+Everything you do on a server, channel or person returns an `Action` with the server's answer:
+
+```java
+client.kickFromServer("Bye").onDone(x -> show("Kicked")).onError(e -> show(e.reason() + " " + e.missingPermission()));
+server.group("Guest").then(g -> g.add(client));
+server.newChannel("Room").topic("Hello").save().then(Channel::join);
+commands().add("roll", c -> 1 + new Random().nextInt(c.number(0, 6)));   // !roll 20
+peers().onMessage((from, text) -> show(from.nickname() + ": " + text));   // same module, other people's clients
+```
+
+There are also `server.bans()`, `channel.files("/")`, `channel.upload(...)` and permissions on groups and people.
+
+### Settings, storage and timers
+
+```java
+Setting<String> greeting = settings().text("greeting", "Greeting", "Hello");   // on the module's page in the manager
+store().set("visits", store().get("visits", 0) + 1);                          // survives a restart
+timers().every(60, () -> logger().info("One more minute"));                   // ends with the module
+```
+
 ### Widgets in the info area
 
 Small panels where avatars are shown. The function describes what to show and is called again after
@@ -277,7 +299,7 @@ on("poke", e => show(`${e.fromName} poked you: ${e.message}`));
 ```
 
 An optional comment at the top describes it: `// @name`, `@version`, `@author`, `@description`,
-`@id`, `@depends`. [js-example.js](examples/js/js-example.js), [client-tweaks.js](examples/js/client-tweaks.js), [voice-fun.js](examples/js/voice-fun.js) and [widgets.js](examples/js/widgets.js) show more.
+`@id`, `@depends`. [js-example.js](examples/js/js-example.js), [client-tweaks.js](examples/js/client-tweaks.js), [voice-fun.js](examples/js/voice-fun.js), [widgets.js](examples/js/widgets.js), [actions.js](examples/js/actions.js) and [greeter.js](examples/js/greeter.js) show more.
 
 | Function | What it does |
 |---|---|

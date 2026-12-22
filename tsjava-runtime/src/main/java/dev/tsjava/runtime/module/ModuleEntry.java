@@ -18,6 +18,8 @@ final class ModuleEntry implements ModuleInfo {
     volatile Module instance;
     ModuleClassLoader loader;
     OwnedEventBus events;
+    TimersImpl timers;
+    volatile SettingsImpl settings;
 
     ModuleEntry(ModuleDescriptorImpl descriptor, Path file) {
         this.descriptor = descriptor;

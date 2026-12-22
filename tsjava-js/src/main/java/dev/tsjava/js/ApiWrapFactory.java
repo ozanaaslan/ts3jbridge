@@ -1,7 +1,14 @@
 package dev.tsjava.js;
 
+import dev.tsjava.api.client.Action;
+import dev.tsjava.api.client.ActionException;
+import dev.tsjava.api.client.Ban;
 import dev.tsjava.api.client.Channel;
+import dev.tsjava.api.client.ChannelEdit;
 import dev.tsjava.api.client.Client;
+import dev.tsjava.api.client.Group;
+import dev.tsjava.api.client.Permission;
+import dev.tsjava.api.client.RemoteFile;
 import dev.tsjava.api.client.Server;
 import dev.tsjava.api.client.Servers;
 import dev.tsjava.api.event.Event;
@@ -39,6 +46,7 @@ import org.mozilla.javascript.lc.type.TypeInfo;
 final class ApiWrapFactory extends WrapFactory {
 
     private static final List<Class<?>> WITH_PROPERTIES = List.of(Client.class, Channel.class, Server.class, Servers.class, Event.class,
+            Group.class, Group.Member.class, Ban.class, Permission.class, RemoteFile.class, ActionException.class,
             ClientObject.class, SignalEvent.class, InterceptedEvent.class, ItemRow.class, ClassInfo.class, MethodInfo.class, PropertyInfo.class, ObjectNode.class);
     private static final Map<Class<?>, Map<String, Optional<Method>>> GETTERS = new ConcurrentHashMap<>();
 
@@ -65,6 +73,9 @@ final class ApiWrapFactory extends WrapFactory {
                 items[i] = wrap(cx, scope, list.get(i), Object.class);
             }
             return cx.newArray(scope, items);
+        }
+        if (value instanceof Action<?> action) {
+            return new ActionObject(cx, scope, engine, action);
         }
         if (value instanceof CompletableFuture<?> future) {
             return thenable(cx, scope, future);
@@ -129,6 +140,7 @@ final class ApiWrapFactory extends WrapFactory {
     private static Optional<Method> findGetter(Class<?> type, String name) {
         for (Method m : type.getMethods()) {
             if (m.getName().equals(name) && m.getParameterCount() == 0 && m.getReturnType() != void.class
+                    && m.getReturnType() != Action.class && m.getReturnType() != ChannelEdit.class // these do something: join(), edit()
                     && !Modifier.isStatic(m.getModifiers()) && !isObjectMethod(name)) {
                 // The class may be a hidden implementation: call through its public type.
                 if (Modifier.isPublic(m.getDeclaringClass().getModifiers())) {

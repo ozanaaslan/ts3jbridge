@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Small JSON parser for module descriptors, so the runtime has no third-party
+ * Small JSON reader and writer for module descriptors, settings and stores, so the runtime has no third-party
  * dependencies that could clash with libraries modules bring along.
  * Produces Map, List, String, Double/Long, Boolean and null.
  */
@@ -28,6 +28,63 @@ public final class MiniJson {
             throw parser.error("Unexpected trailing content");
         }
         return value;
+    }
+
+    /** The text for a value made of Map, List, String, Number, Boolean and null, indented. */
+    public static String write(Object value) {
+        StringBuilder sb = new StringBuilder();
+        write(sb, value, "\n");
+        return sb.toString();
+    }
+
+    private static void write(StringBuilder sb, Object value, String indent) {
+        switch (value) {
+            case null -> sb.append("null");
+            case CharSequence s -> writeString(sb, s);
+            case Boolean b -> sb.append(b);
+            case Number n -> {
+                if (Double.isNaN(n.doubleValue()) || Double.isInfinite(n.doubleValue())) {
+                    throw new IllegalArgumentException("Not a number that can be saved: " + n);
+                }
+                sb.append(n);
+            }
+            case Map<?, ?> map -> {
+                String sep = "{";
+                for (Map.Entry<?, ?> e : map.entrySet()) {
+                    sb.append(sep).append(indent).append("  ");
+                    writeString(sb, String.valueOf(e.getKey()));
+                    sb.append(": ");
+                    write(sb, e.getValue(), indent + "  ");
+                    sep = ",";
+                }
+                sb.append(map.isEmpty() ? "{}" : indent + "}");
+            }
+            case Iterable<?> list -> {
+                String sep = "[";
+                for (Object o : list) {
+                    sb.append(sep);
+                    write(sb, o, indent + "  ");
+                    sep = ", ";
+                }
+                sb.append(sep.equals("[") ? "[]" : "]");
+            }
+            default -> throw new IllegalArgumentException("Cannot save a " + value.getClass().getName() + ", only texts, numbers, booleans, lists and maps");
+        }
+    }
+
+    private static void writeString(StringBuilder sb, CharSequence s) {
+        sb.append('"');
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c == '"' || c == '\\') {
+                sb.append('\\').append(c);
+            } else if (c < 0x20) {
+                sb.append(String.format("\\u%04x", (int) c));
+            } else {
+                sb.append(c);
+            }
+        }
+        sb.append('"');
     }
 
     private Object readValue() {

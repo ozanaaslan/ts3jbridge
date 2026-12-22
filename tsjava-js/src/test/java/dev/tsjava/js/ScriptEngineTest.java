@@ -55,6 +55,7 @@ class ScriptEngineTest {
     private final List<SignalHandler> signals = new ArrayList<>();
     private Function<Client, String> clientInfo;
     private EventInterceptor interceptor;
+    private java.util.function.BiConsumer<Client, String> peer;
     private ScriptEngine engine;
     private dev.tsjava.api.widget.WidgetContent shown;
 
@@ -76,6 +77,7 @@ class ScriptEngineTest {
         case "getChannelClientList" -> new int[] {7, 8};
         case "getChannelList" -> new long[] {1};
         case "getClientID" -> 7;
+        case "requestClientKickFromServer" -> throw new dev.tsjava.api.sdk.TeamSpeakException(0x0a08, "kick", "not allowed");
         case "requestSendPrivateTextMsg" -> {
             out.add("sent to " + a[2] + ": " + a[1]);
             yield null;
@@ -154,6 +156,32 @@ class ScriptEngineTest {
                 shown = content;
                 return fake(dev.tsjava.api.widget.Widget.class, (q, n, b) -> n.getName().equals("updateEvery") ? q : null);
             };
+            case "settings" -> fake(dev.tsjava.api.settings.Settings.class, (q, n, b) -> {
+                Object[] value = {b[2]};
+                List<Consumer<Object>> changed = new ArrayList<>();
+                out.add(n.getName() + " " + b[0] + " " + b[1] + " " + b[2]);
+                return fake(dev.tsjava.api.settings.Setting.class, (setting, k, c) -> switch (k.getName()) {
+                    case "get" -> value[0];
+                    case "set" -> {
+                        value[0] = c[0];
+                        changed.forEach(h -> h.accept(c[0]));
+                        yield null;
+                    }
+                    case "onChange" -> {
+                        changed.add((Consumer<Object>) c[0]);
+                        yield setting;
+                    }
+                    default -> setting;
+                });
+            });
+            case "peers" -> fake(dev.tsjava.api.peer.Peers.class, (q, n, b) -> {
+                if (n.getName().equals("onMessage")) {
+                    peer = (java.util.function.BiConsumer<Client, String>) b[0];
+                    return (Subscription) () -> {};
+                }
+                out.add("peers " + b[b.length - 1]);
+                return dev.tsjava.api.client.Action.completed(null);
+            });
             case "descriptor" -> descriptor;
             case "logger" -> logger;
             case "dataFolder" -> data;
@@ -381,6 +409,70 @@ class ScriptEngineTest {
     }
 
     /** For {@link DocsTest}: starts a script, uses its commands, draws its widget, and returns what went wrong or null. */
+    @Test
+    void actionsWorkLikePromises() throws Exception {
+        run("""
+                command("kick", () => server.client(9).kickFromServer("bye"));
+                server.client(9).kickFromServer("bye").catch(e => show("no: " + e.isPermissionProblem));
+                server.client(9).sendMessage("a").then(() => 5).then(n => server.client(9).sendMessage("b" + n)).then(() => show("both"));
+                server.client(9).sendMessage("c").then(() => server.client(9).kickFromServer("x")).catch(e => show("inner " + e.action));
+                server.groups().then(list => show("groups " + list.length));
+                server.newChannel("Room").topic("x").save().catch(e => show("channel " + e.reason));
+                """);
+        message("!kick", true);
+        List<String> seen = new ArrayList<>();
+        for (int i = 0; i < 9; i++) {
+            seen.add(String.valueOf(out.poll(5, TimeUnit.SECONDS)));
+        }
+        assertTrue(seen.contains("no: true"), seen.toString());
+        assertTrue(seen.contains("sent to 9: b5"), seen.toString());
+        assertTrue(seen.contains("both"), seen.toString());
+        assertTrue(seen.contains("inner kick from server"), seen.toString());
+        assertTrue(seen.contains("groups 0"), seen.toString());
+        assertTrue(seen.contains("channel the server did not report the new channel"), seen.toString());
+        assertTrue(seen.stream().anyMatch(l -> l.startsWith("[b]test:[/b] Could not kick from server")), seen.toString());
+    }
+
+    @Test
+    void settingsAreProperties() throws Exception {
+        run("""
+                const o = settings({ on: true, size: { label: "Size", value: 5, max: 9, help: "h" }, color: { value: "red", options: ["red", "blue"] } },
+                    (name, v) => show(name + "=" + v));
+                show(o.on === true, o.size + 1, o.color);
+                o.size = 7;
+                try { o.size = "big"; } catch (e) { show("refused"); }
+                """);
+        assertEquals("check on on true", out.poll(5, TimeUnit.SECONDS));
+        assertEquals("number size Size 5", out.poll(5, TimeUnit.SECONDS));
+        assertEquals("choice color color red", out.poll(5, TimeUnit.SECONDS));
+        assertEquals("true 6 red", out.poll(5, TimeUnit.SECONDS));
+        assertEquals("refused", out.poll(5, TimeUnit.SECONDS));
+        assertEquals("size=7", out.poll(5, TimeUnit.SECONDS));
+    }
+
+    @Test
+    void examplesRun() throws Exception {
+        try (var files = Files.list(Path.of("..", "examples", "js"))) {
+            for (Path p : files.toList()) {
+                String problem = new ScriptEngineTest().tryScript(Files.readString(p));
+                // tryScript calls every command with "5 anna", which voice-fun.js rightly refuses.
+                assertTrue(problem == null || problem.contains("Unknown effect '5'"), p + ": " + problem);
+            }
+        }
+    }
+
+    @Test
+    void peersExchangeValues() throws Exception {
+        run("""
+                peers.on((from, v) => show(from.nickname + " " + v.x));
+                peers.send({ x: 1 });
+                """);
+        assertEquals("peers {\"x\":1}", out.poll(5, TimeUnit.SECONDS));
+        peer.accept(Servers.of(sdk).get(1).client(9), "not json");
+        peer.accept(Servers.of(sdk).get(1).client(9), "{\"x\":2}");
+        assertEquals("Anna 2", out.poll(5, TimeUnit.SECONDS));
+    }
+
     String tryScript(String script) throws Exception {
         data = Files.createTempDirectory("docs");
         try {

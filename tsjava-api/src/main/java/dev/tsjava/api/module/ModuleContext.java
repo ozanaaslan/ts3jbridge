@@ -34,4 +34,19 @@ public interface ModuleContext {
 
     /** Small panels in the info area of the TeamSpeak window. */
     dev.tsjava.api.widget.Widgets widgets();
+
+    /** Chat commands. */
+    dev.tsjava.api.command.Commands commands();
+
+    /** Messages to the same module in other people's clients. */
+    dev.tsjava.api.peer.Peers peers();
+
+    /** Options on the module's page in the module manager. */
+    dev.tsjava.api.settings.Settings settings();
+
+    /** Values that survive a restart. */
+    dev.tsjava.api.store.Store store();
+
+    /** Later and repeated actions. */
+    dev.tsjava.api.time.Timers timers();
 }

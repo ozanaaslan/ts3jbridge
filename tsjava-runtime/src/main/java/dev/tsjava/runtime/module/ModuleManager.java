@@ -132,6 +132,11 @@ public final class ModuleManager implements ModuleRegistry {
 
     // ---- single-module operations (module manager window, commands) -----
 
+    /** The options of a running module; empty if it has none. */
+    public Optional<SettingsImpl> settings(String id) {
+        return entries.stream().filter(e -> e.descriptor.id().equals(id)).findFirst().map(e -> e.settings).filter(s -> !s.items().isEmpty());
+    }
+
     /** Called after any change of module states. */
     public void addChangeListener(Runnable listener) {
         changeListeners.add(listener);
@@ -585,9 +590,13 @@ public final class ModuleManager implements ModuleRegistry {
             }
             Module module = (Module) mainClass.getDeclaredConstructor().newInstance();
             e.events = eventBus.view(id, moduleLogger);
+            Path folder = configDir.resolve(id);
+            e.timers = new TimersImpl(id, e.loader, moduleLogger);
+            e.settings = new SettingsImpl(new JsonStore(folder.resolve("settings.json"), moduleLogger), e.timers);
             module.initialize(new ModuleContextImpl(e.descriptor, moduleLogger, e.events, teamSpeak, configDir, this, ui.forModule(id, moduleLogger),
                     ui.hooks(id, moduleLogger), ui.audio(id, e.events, moduleLogger),
-                    ui.widgets(id, moduleLogger)));
+                    ui.widgets(id, moduleLogger), new CommandsImpl(e.descriptor.name(), e.events, teamSpeak, moduleLogger),
+                    new PeersImpl(id, e.events, teamSpeak), e.settings, new JsonStore(folder.resolve("store.json"), moduleLogger), e.timers));
             e.instance = module;
             runStep(e, Module::onLoad);
             e.state = ModuleState.LOADED;
@@ -642,6 +651,11 @@ public final class ModuleManager implements ModuleRegistry {
     private void cleanup(ModuleEntry e) {
         eventBus.removeOwner(e.descriptor.id());
         ui.removeOwner(e.descriptor.id());
+        if (e.timers != null) {
+            e.timers.close();
+        }
+        e.timers = null;
+        e.settings = null;
         e.events = null;
         e.instance = null;
         if (e.loader != null) {

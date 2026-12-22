@@ -75,6 +75,36 @@ public abstract class Module {
         return context().widgets();
     }
 
+    /** Chat commands such as {@code !roll}. */
+    public final dev.tsjava.api.command.Commands commands() {
+        return context().commands();
+    }
+
+    /** Messages to the same module in other people's clients. */
+    public final dev.tsjava.api.peer.Peers peers() {
+        return context().peers();
+    }
+
+    /** Options the user can change in the module manager. */
+    public final dev.tsjava.api.settings.Settings settings() {
+        return context().settings();
+    }
+
+    /** Values that survive a restart. */
+    public final dev.tsjava.api.store.Store store() {
+        return context().store();
+    }
+
+    /** Do something later or repeatedly. */
+    public final dev.tsjava.api.time.Timers timers() {
+        return context().timers();
+    }
+
+    /** Writes a line into the current chat tab. Only you see it, nothing is sent. BBCode works. */
+    public final void show(Object text) {
+        teamSpeak().printToCurrentTab(String.valueOf(text));
+    }
+
     public final Path dataFolder() {
         return context().dataFolder();
     }
