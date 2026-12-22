@@ -115,6 +115,15 @@ final class ScriptEngine {
         }
     }
 
+    /** Calls a function on the script's thread and waits for its result; script errors are thrown. */
+    Object await(Function f, Object... args) throws Exception {
+        try {
+            return queue.submit(() -> call(f, args)).get(maxSeconds + 5L, TimeUnit.SECONDS);
+        } catch (java.util.concurrent.ExecutionException e) {
+            throw new ScriptException(describe(e.getCause()));
+        }
+    }
+
     /** Runs something on the script's thread; exceptions are reported like those of handlers. */
     void post(Runnable action) {
         try {

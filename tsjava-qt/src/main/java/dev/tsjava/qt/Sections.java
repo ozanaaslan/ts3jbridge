@@ -61,7 +61,7 @@ final class Sections {
 
     static QTabWidget serverViewManager(QMainWindow main) {
         for (QTabWidget tw : main.findChildren(QTabWidget.class)) {
-            if ("ServerViewManager".equals(tw.metaObject().className())) {
+            if ("ServerViewManager".equals(tw.metaObject().className()) || "ServerViewManager".equals(tw.objectName())) {
                 return tw;
             }
         }

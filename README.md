@@ -247,6 +247,25 @@ cover (`describe()` prints the widget tree). Inside TeamSpeak, QtJambi has two t
 - Never pass a lambda to `QTimer.singleShot`. When it fires, it crashes the client. Schedule on
   a Java thread, then post back to the UI thread with `withQt`.
 
+### Widgets in the info area
+
+Small panels where avatars are shown. The function describes what to show and is called again after
+every click, and when somebody joins, leaves or moves. Users arrange them with **Plugins → Edit widgets**.
+
+```java
+int[] n = {0};
+widgets().add("counter", "Counter", server -> column(title("" + n[0]), button("Plus one", () -> n[0]++)));
+```
+
+## Documentation
+
+[docs/index.html](docs/index.html) is the full guide: a learning game, both API levels, recipes, a
+FAQ and the searchable reference. Open it in a browser. After changing the API or `docs/src`, run
+`java docs/BuildDocs.java`. `DocsTest` runs or compiles every example in it.
+
+`preview.cmd my-widget.js` in the plugin folder shows a module in a stand-in window without TeamSpeak
+(Windows; uses the installed client's Qt).
+
 ## JavaScript modules
 
 A module can be one `.js` file. Save this as `modules/hello.js` and press *Reload* in the module
@@ -258,7 +277,7 @@ on("poke", e => show(`${e.fromName} poked you: ${e.message}`));
 ```
 
 An optional comment at the top describes it: `// @name`, `@version`, `@author`, `@description`,
-`@id`, `@depends`. [js-example.js](examples/js/js-example.js), [client-tweaks.js](examples/js/client-tweaks.js) and [voice-fun.js](examples/js/voice-fun.js) show more.
+`@id`, `@depends`. [js-example.js](examples/js/js-example.js), [client-tweaks.js](examples/js/client-tweaks.js), [voice-fun.js](examples/js/voice-fun.js) and [widgets.js](examples/js/widgets.js) show more.
 
 | Function | What it does |
 |---|---|
@@ -266,6 +285,7 @@ An optional comment at the top describes it: `// @name`, `@version`, `@author`, 
 | `command(name, fn)` | `!name a b` in a chat calls `fn(msg, "a", "b")`. Only you can use it, and returned text is shown only to you. With `command(name, {everyone: true}, fn)` others can use it too and get the answer as a message |
 | `on(event, fn)` | `message`, `join`, `leave`, `move`, `poke`, `talk`, `connect`, `disconnect`, or any SDK event by class name, e.g. `on("ServerErrorEvent", ...)` |
 | `every(seconds, fn)`, `after(seconds, fn)`, `onStop(fn)` | Timers and cleanup |
+| `widget(title, {every, id}, fn)` | A panel in the info area: `widget("Dice", w => [w.title(n), w.button("Roll", () => ...)])`. Also `w.text`, `bold`, `small`, `list`, `slider`, `check`, `input`, `bar`, `image`, `line`, `row`, `column` |
 | `clientMenu`, `channelMenu`, `menu`, `button`, `hotkey(id, description, fn)` | Entries in right-click menus, the Plugins menu, the toolbar and the hotkey settings |
 | `clientInfo(fn)`, `channelInfo(fn)`, `serverInfo(fn)` | Returned text appears in the info panel |
 | `onSignal(class, signal, fn)`, `onObject(class, fn)` | The client's own Qt objects, see above |

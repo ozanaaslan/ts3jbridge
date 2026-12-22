@@ -75,12 +75,15 @@ public final class QtUiProvider implements UiProvider {
     private volatile Thread uiThread;
     private volatile boolean shutdown;
     private QtTheme theme; // UI thread
+    private WidgetBoards boards; // UI thread
+    private final Owner widgetOwner;
     private int searchAttempts;
 
     private QtUiProvider(Logger logger, SwingUiProvider fallback, ClassLoader qtJambiLoader) {
         this.logger = logger;
         this.fallback = fallback;
         this.qtJambiLoader = qtJambiLoader;
+        this.widgetOwner = new Owner("widgets", logger);
     }
 
     /** Entry point used by {@code dev.tsjava.runtime.ui.QtLayer} through reflection. Does not block. */
@@ -296,6 +299,19 @@ public final class QtUiProvider implements UiProvider {
     }
 
     @Override
+    public void showWidgets(dev.tsjava.runtime.widget.WidgetRegistry registry) {
+        submit(widgetOwner, main -> {
+            boards = new WidgetBoards(main, registry, logger);
+            boards.start();
+        });
+    }
+
+    @Override
+    public void editWidgets() {
+        submit(widgetOwner, main -> boards.toggleEdit());
+    }
+
+    @Override
     public void removeOwner(String owner) {
         fallback.removeOwner(owner);
         Owner o = owners.remove(owner);
@@ -331,6 +347,10 @@ public final class QtUiProvider implements UiProvider {
                 if (theme != null) {
                     theme.stop();
                     theme = null;
+                }
+                if (boards != null) {
+                    boards.stop();
+                    boards = null;
                 }
                 all.forEach(o -> disposeAll(o, true));
             };

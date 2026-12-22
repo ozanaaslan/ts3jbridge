@@ -31,4 +31,7 @@ public interface ModuleContext {
 
     /** Voice effects, sounds and 3D positions. */
     dev.tsjava.api.audio.Audio audio();
+
+    /** Small panels in the info area of the TeamSpeak window. */
+    dev.tsjava.api.widget.Widgets widgets();
 }

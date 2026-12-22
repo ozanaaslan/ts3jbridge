@@ -1,0 +1,712 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TSJava – modules for TeamSpeak 3</title>
+<style>
+:root { --bg:#f7f8f6; --panel:#fff; --ink:#1d2723; --soft:#58655f; --line:#d8deda; --accent:#0b6b57; --accent-soft:#dcefe9; --code:#eef2ef; --bad:#a3341f; --bad-soft:#fbe7e2; --key:#0b6b57; --str:#8a4b00; --com:#6b7772; }
+@media (prefers-color-scheme: dark) { :root { --bg:#141a18; --panel:#1b2320; --ink:#e4ebe7; --soft:#9daba5; --line:#31403a; --accent:#5fcfb1; --accent-soft:#1e3a33; --code:#202a26; --bad:#ff9d86; --bad-soft:#40241d; --key:#7fdcc2; --str:#e6b673; --com:#85948d; } }
+* { box-sizing:border-box; }
+html { scroll-behavior:smooth; scroll-padding-top:20px; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior:auto; } }
+body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.6 "Segoe UI", system-ui, sans-serif; display:grid; grid-template-columns:250px minmax(0,1fr); }
+nav { position:sticky; top:0; height:100vh; overflow:auto; padding:24px 16px; border-right:1px solid var(--line); background:var(--panel); }
+nav strong { font-size:19px; display:block; margin:0 8px 14px; }
+nav a { display:block; padding:4px 8px; color:var(--ink); text-decoration:none; border-radius:6px; font-size:15px; }
+nav a:hover { background:var(--accent-soft); }
+nav a.here { color:var(--accent); font-weight:600; }
+nav span { display:block; margin:16px 8px 4px; color:var(--soft); font-size:13px; }
+main { padding:40px clamp(18px,5vw,64px) 120px; max-width:980px; }
+h1 { font-size:36px; line-height:1.2; margin:0 0 12px; text-wrap:balance; }
+h2 { font-size:27px; margin:64px 0 10px; padding-top:20px; border-top:1px solid var(--line); }
+h3 { font-size:19px; margin:32px 0 6px; }
+p, ul, ol { max-width:70ch; }
+a { color:var(--accent); }
+code { font:0.9em Consolas, "Cascadia Mono", monospace; background:var(--code); padding:1px 5px; border-radius:4px; overflow-wrap:anywhere; }
+pre { background:var(--code); border:1px solid var(--line); border-radius:8px; padding:14px 16px; overflow:auto; font:14px/1.55 Consolas, "Cascadia Mono", monospace; margin:10px 0 18px; position:relative; tab-size:4; }
+pre .k { color:var(--key); font-weight:600; } pre .s { color:var(--str); } pre .c { color:var(--com); }
+button { font:inherit; color:inherit; cursor:pointer; }
+button:focus-visible, a:focus-visible, input:focus-visible, summary:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.copy { position:absolute; top:8px; right:8px; border:1px solid var(--line); background:var(--panel); border-radius:6px; font:12px "Segoe UI",sans-serif; padding:3px 8px; opacity:0; }
+pre:hover .copy, .copy:focus { opacity:1; } @media (hover:none) { .copy { opacity:1; } }
+table { border-collapse:collapse; width:100%; margin:10px 0 20px; font-size:15px; } .scroll { overflow-x:auto; }
+th, td { text-align:left; vertical-align:top; padding:7px 10px 7px 0; border-bottom:1px solid var(--line); } th { color:var(--soft); font-weight:600; }
+.note { background:var(--accent-soft); border-radius:8px; padding:10px 14px; max-width:70ch; }
+.tabs { margin:14px 0 18px; } .tabs > div[role=tablist] { display:flex; gap:4px; } .tabs pre { margin:0; border-top-left-radius:0; }
+.tabs [role=tab] { border:1px solid var(--line); border-bottom:0; background:transparent; border-radius:8px 8px 0 0; padding:4px 14px; color:var(--soft); font-size:14px; }
+.tabs [aria-selected=true] { background:var(--code); color:var(--ink); font-weight:600; }
+details { border-bottom:1px solid var(--line); padding:10px 0; max-width:75ch; } summary { cursor:pointer; font-weight:600; }
+/* game */
+#game { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:20px; margin-top:18px; }
+#steps { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:16px; }
+#steps button { width:34px; height:34px; border-radius:50%; border:1px solid var(--line); background:transparent; font-size:14px; }
+#steps .done { background:var(--accent-soft); color:var(--accent); font-weight:600; } #steps .now { border:2px solid var(--accent); }
+#steps button:disabled { opacity:.4; cursor:default; }
+#game h3 { margin-top:0; }
+.gap { display:inline-block; min-width:70px; text-align:center; border:1px dashed var(--accent); border-radius:5px; padding:0 8px; background:var(--panel); font:inherit; }
+.gap.active { border-style:solid; box-shadow:0 0 0 2px var(--accent-soft); } .gap.wrong { border-color:var(--bad); color:var(--bad); }
+#options { display:flex; flex-wrap:wrap; gap:8px; min-height:38px; margin-bottom:14px; }
+#options button { font:14px Consolas,monospace; border:1px solid var(--line); background:var(--code); border-radius:6px; padding:7px 12px; } #options button:hover { border-color:var(--accent); }
+.go { background:var(--accent); color:var(--bg); border:0; border-radius:7px; padding:8px 18px; font-weight:600; } .go:disabled { opacity:.45; cursor:default; }
+#feedback { min-height:28px; margin:12px 0 0; } #feedback .bad { background:var(--bad-soft); color:var(--bad); padding:8px 12px; border-radius:7px; } #feedback .good { background:var(--accent-soft); padding:8px 12px; border-radius:7px; }
+#chat { border:1px solid var(--line); border-radius:8px; min-height:112px; padding:10px 14px; margin-top:14px; font-size:14px; } #chat small { color:var(--soft); display:block; margin-bottom:4px; }
+#chat .w { border:1px solid var(--line); border-radius:4px; padding:8px 10px; max-width:240px; } #chat .w b { display:block; } #chat .w button { width:100%; margin-top:6px; }
+/* reference */
+#search { width:100%; font:inherit; padding:10px 14px; border:1px solid var(--line); border-radius:8px; background:var(--panel); color:inherit; }
+.filters { display:flex; flex-wrap:wrap; gap:14px; margin:10px 0; font-size:15px; align-items:center; }
+.type { border:1px solid var(--line); border-radius:8px; background:var(--panel); margin:8px 0; padding:0; max-width:none; } .type summary { padding:9px 14px; font-weight:400; } .type summary b { font-family:Consolas,monospace; } .type summary span { color:var(--soft); font-size:13px; margin-left:8px; }
+.type > div { padding:0 14px 12px; } .type dl { margin:0; } .type dt { font:13.5px/1.5 Consolas,monospace; margin-top:9px; overflow-wrap:anywhere; } .type dd { margin:0 0 0 14px; color:var(--soft); font-size:14px; }
+mark { background:var(--accent-soft); color:inherit; border-radius:2px; }
+@media (max-width:820px) { body { display:block; } nav { position:static; height:auto; border-right:0; border-bottom:1px solid var(--line); } nav a { display:inline-block; } nav span { margin:8px 8px 0; } main { padding-top:24px; } h1 { font-size:29px; } }
+td code { overflow-wrap:normal; }
+</style>
+</head>
+<body>
+<nav aria-label="Contents">
+<strong>TSJava</strong>
+<a href="#start">What is it?</a><a href="#learn">Learning game</a><a href="#module-js">First module in JavaScript</a><a href="#module-java">First module in Java</a><a href="#preview">Preview without TeamSpeak</a>
+<span>High level</span>
+<a href="#objects">Servers, channels, people</a><a href="#events">Events</a><a href="#commands">Chat commands</a><a href="#widgets">Widgets</a><a href="#windows">Menus and windows</a><a href="#sound">Sound and 3D</a><a href="#client">Changing the client</a>
+<span>Low level</span>
+<a href="#sdk">SDK functions</a><a href="#raw">Raw events</a><a href="#qt">Qt directly</a>
+<span>Look things up</span>
+<a href="#recipes">Recipes</a><a href="#js-table">All JS functions</a><a href="#reference">API reference</a><a href="#faq">FAQ</a>
+</nav>
+<main>
+<section id="start">
+<h1>Your own modules for TeamSpeak 3</h1>
+<p>TSJava is a plugin for the TeamSpeak 3 client. It loads modules: small <code>.js</code> files, or <code>.jar</code> files written in Java. A module can react to events, offer chat commands, add widgets and menus, change sound and even reshape the client's window. When you switch a module off, everything it added goes away again.</p>
+<div class="scroll"><table>
+<tr><th>Level</th><th>Good for</th><th>Example</th></tr>
+<tr><td>JavaScript</td><td>Commands, small widgets, quick ideas</td><td><code>command("hello", () =&gt; "Hi")</code></td></tr>
+<tr><td>Java, high level</td><td>Larger modules with libraries and tests</td><td><code>server.self().channel()</code></td></tr>
+<tr><td>Java, low level</td><td>Everything TeamSpeak offers to plugins, one to one</td><td><code>sdk.requestClientMove(...)</code></td></tr>
+</table></div>
+<p>New here? Start with the game. After it you can read and write modules.</p>
+</section>
+
+<section id="learn">
+<h2>Learning game</h2>
+<p>Twelve small tasks. Click the right pieces into the gaps and run the code. Your progress is saved in this browser.</p>
+<div id="game">
+<div id="steps" role="group" aria-label="Tasks"></div>
+<h3 id="title"></h3><p id="task"></p>
+<pre id="puzzle"></pre>
+<div id="options" role="group" aria-label="Pieces"></div>
+<button class="go" id="run">Run</button>
+<div id="feedback" aria-live="polite"></div>
+<div id="chat" aria-live="polite"></div>
+</div>
+</section>
+
+<section id="module-js">
+<h2>First module in JavaScript</h2>
+<ol>
+<li>In TeamSpeak, open <b>Plugins → TSJava Module Bridge → Module Manager…</b></li>
+<li>Save the code below as <code>hello.js</code>.</li>
+<li>Drag the file onto the Module Manager window. That's it: write <code>!roll</code> in a chat.</li>
+</ol>
+<pre data-lang="js">// @name        Hello
+// @version     1.0.0
+// @description My first module
+
+command("roll", (msg, sides = 6) =&gt; `You rolled ${1 + Math.floor(Math.random() * sides)}`);
+on("poke", e =&gt; show(`${e.fromName} poked you: ${e.message}`));</pre>
+<p>The comments at the top are optional. You can use <code>@name</code>, <code>@version</code>, <code>@author</code>, <code>@description</code>, <code>@id</code> and <code>@depends</code>. After a change, press <b>Reload</b> in the Module Manager. Errors appear in red in your chat, with file and line.</p>
+<p>Three rules that make everything easier:</p>
+<ul>
+<li>Values have no parentheses: <code>me.nickname</code>, <code>server.clients</code>. Actions do: <code>me.moveTo(channel)</code>.</li>
+<li>Lists are ordinary arrays, so <code>map</code>, <code>filter</code> and <code>find</code> work.</li>
+<li><code>on</code>, <code>every</code>, <code>audio.mic</code> and most others return something with <code>stop()</code>.</li>
+</ul>
+</section>
+
+<section id="module-java">
+<h2>First module in Java</h2>
+<p>The SDK is not in a public Maven repository yet, so run <code>mvn install</code> once in the TSJava project. After that, your own project only needs this dependency (Java 21 or newer):</p>
+<pre data-lang="xml">&lt;dependency&gt;
+    &lt;groupId&gt;dev.tsjava&lt;/groupId&gt;
+    &lt;artifactId&gt;tsjava-api&lt;/artifactId&gt;
+    &lt;version&gt;0.1.0-SNAPSHOT&lt;/version&gt;
+    &lt;scope&gt;provided&lt;/scope&gt;
+&lt;/dependency&gt;</pre>
+<p>The main class extends <code>Module</code>:</p>
+<pre data-lang="java" data-wrap="file">public final class HelloModule extends Module {
+    @Override
+    public void onEnable() {
+        events().registerListener(this);
+        teamSpeak().printToCurrentTab("Hello from Java!");
+    }
+
+    @Subscribe
+    public void onPoke(PokedEvent e) {
+        logger().info("{} poked: {}", e.fromName(), e.message());
+    }
+
+    @Override
+    public void onDisable() {
+        // TSJava removes events, menus, widgets and sound by itself.
+    }
+}</pre>
+<p>Add <code>src/main/resources/module.json</code>:</p>
+<pre data-lang="json">{
+  "id": "hello",
+  "name": "Hello",
+  "version": "1.0.0",
+  "main": "com.example.HelloModule",
+  "description": "My first Java module",
+  "authors": ["You"],
+  "depends": [],
+  "softDepends": []
+}</pre>
+<p>Build the jar with <code>mvn package</code> and drag it onto the Module Manager. Inside a module you can use these methods:</p>
+<div class="scroll"><table>
+<tr><th>Method</th><th>What you get</th></tr>
+<tr><td><code>teamSpeak()</code></td><td>Servers, chat output and the raw SDK</td></tr>
+<tr><td><code>events()</code></td><td>Subscribe to events and send your own</td></tr>
+<tr><td><code>hooks()</code></td><td>Right-click menus, hotkeys, info texts</td></tr>
+<tr><td><code>widgets()</code></td><td>Small panels in the info area</td></tr>
+<tr><td><code>ui()</code></td><td>Menus, buttons, windows and the inside of the client</td></tr>
+<tr><td><code>audio()</code></td><td>Effects, sounds and 3D positions</td></tr>
+<tr><td><code>dataFolder()</code></td><td>A folder for your files</td></tr>
+<tr><td><code>logger()</code></td><td>The log in <code>logs/latest.log</code></td></tr>
+<tr><td><code>context().modules()</code></td><td>Find and use other modules</td></tr>
+</table></div>
+</section>
+
+<section id="preview">
+<h2>Preview without TeamSpeak</h2>
+<p>The preview shows your module in a small stand-in window with an invented server, a few people and a chat line for commands. When you save the file, it reloads right away.</p>
+<pre data-lang="text">preview.cmd my-widget.js</pre>
+<p>The file is in the plugin folder <code>tsjava</code>. You can also drag a <code>.js</code> file onto <code>preview.cmd</code>. The <b>Preview</b> menu makes somebody join or leave. With <code>--shot picture.png</code> you get a picture instead of a window. The preview only runs on Windows for now and needs an installed TeamSpeak 3 client. Sound, right-click menus and SDK functions that a real server would have to answer do nothing there.</p>
+</section>
+
+<section id="objects">
+<h2>Servers, channels, people</h2>
+<p>These are light objects that read the current value every time you ask. You can keep them, they do not go stale. Once somebody has left, <code>exists()</code> returns false.</p>
+<div class="tabs">
+<pre data-lang="js">show(me.nickname, "is in", me.channel.path.join(" / "));
+
+const anna = server.findClients("anna")[0];
+if (anna) anna.sendMessage("Hi!");
+
+const games = server.channelNamed("Games");
+if (games) me.moveTo(games);
+
+server.setAway("Getting coffee");
+server.setAway(null);              // back again
+server.setMicrophoneMuted(true);</pre>
+<pre data-lang="java">Server server = teamSpeak().servers().current().orElseThrow();
+Client me = server.self();
+logger().info("{} is in {}", me.nickname(), String.join(" / ", me.channel().path()));
+
+server.findClients("anna").forEach(c -&gt; c.sendMessage("Hi!"));
+server.channelAt("Games", "Room 1").ifPresent(Channel::join);
+
+server.setAway("Getting coffee");
+server.setAway(null);              // back again
+server.setMicrophoneMuted(true);</pre>
+</div>
+<div class="scroll"><table>
+<tr><th>Object</th><th>Read</th><th>Do</th></tr>
+<tr><td><code>Server</code></td><td>name, channels, rootChannels, clients, self, currentChannel, findClients, clientByUid, channelNamed</td><td>sendMessage, print, setNickname, setAway, setMicrophoneMuted, setSpeakersMuted</td></tr>
+<tr><td><code>Channel</code></td><td>name, topic, description, path, parent, children, clients, maxClients, hasPassword</td><td>join, sendMessage, subscribe, unsubscribe</td></tr>
+<tr><td><code>Client</code></td><td>nickname, uniqueId, channel, isTalking, isAway, isMicrophoneMuted, serverGroups, country</td><td>sendMessage, poke, moveTo, kickFromChannel, kickFromServer, setMutedByMe</td></tr>
+</table></div>
+<p class="note">You only see people in channels you are subscribed to. Whether you may move or kick somebody is up to the server. If it refuses, you get a <code>ServerErrorEvent</code>.</p>
+</section>
+
+<section id="events">
+<h2>Events</h2>
+<div class="scroll"><table>
+<tr><th>JavaScript</th><th>Java</th><th>When</th><th>Contents</th></tr>
+<tr><td><code>message</code></td><td>MessageReceivedEvent</td><td>A text message arrives, including your own</td><td>text, from, fromName, kind, isOwn, reply()</td></tr>
+<tr><td><code>join</code></td><td>ClientJoinedEvent</td><td>Somebody comes onto the server</td><td>client, channel</td></tr>
+<tr><td><code>leave</code></td><td>ClientLeftEvent</td><td>Somebody leaves, times out, is kicked or banned</td><td>nickname, uniqueId, fromChannel, reason, message, byName</td></tr>
+<tr><td><code>move</code></td><td>ClientMovedEvent</td><td>Somebody changes channel</td><td>client, from, to, by, wasKicked</td></tr>
+<tr><td><code>poke</code></td><td>PokedEvent</td><td>Somebody pokes you</td><td>from, fromName, message</td></tr>
+<tr><td><code>talk</code></td><td>TalkingChangedEvent</td><td>Somebody starts or stops talking</td><td>client, isTalking, isWhisper</td></tr>
+<tr><td><code>connect</code></td><td>ServerConnectedEvent</td><td>You are connected</td><td>server</td></tr>
+<tr><td><code>disconnect</code></td><td>ServerDisconnectedEvent</td><td>You are disconnected</td><td>server, errorCode, errorName</td></tr>
+</table></div>
+<div class="tabs">
+<pre data-lang="js">on("move", e =&gt; {
+    if (e.to.equals(server.currentChannel)) show(e.client.nickname + " is joining us");
+});
+
+const listener = on("talk", e =&gt; log(e.client.nickname, e.isTalking));
+after(60, () =&gt; listener.stop());   // stop after a minute</pre>
+<pre data-lang="java">Subscription listener = events().subscribe(TalkingChangedEvent.class,
+        e -&gt; logger().info("{} {}", e.client().nickname(), e.isTalking()));
+
+// later
+listener.unsubscribe();</pre>
+</div>
+<p>In Java you can also mark methods with <code>@Subscribe</code> and register the object with <code>events().registerListener(this)</code>. Your own events extend <code>Event</code> and are sent with <code>events().post(...)</code>. That is how modules talk to each other.</p>
+</section>
+
+<section id="commands">
+<h2>Chat commands</h2>
+<p>A command is a word with an exclamation mark, written in any chat. Unless you say otherwise, only you can use it and only you see the answer.</p>
+<pre data-lang="js">// !add 2 3   →  5
+command("add", (msg, a, b) =&gt; Number(a) + Number(b));
+
+// The whole text after the command
+command("say", msg =&gt; {
+    const text = msg.text.split(" ").slice(1).join(" ");
+    if (!text) return "Usage: !say Hello everybody";
+    server.currentChannel.sendMessage(text);
+});
+
+// For others too. They get the answer as a message from you.
+command("time", { everyone: true }, () =&gt; new Date().toLocaleTimeString());</pre>
+<p>Java has no helper for this yet. You listen to messages:</p>
+<pre data-lang="java" data-wrap="members">@Subscribe
+public void onMessage(MessageReceivedEvent e) {
+    String[] words = e.text().trim().split("\\s+");
+    if (!words[0].equalsIgnoreCase("!ping")) {
+        return;
+    }
+    if (e.isOwn()) {
+        teamSpeak().printToCurrentTab("pong");   // only for you
+    } else {
+        e.reply("pong");                         // is sent
+    }
+}</pre>
+<h3>TSJava's own commands</h3>
+<p>Type these into the chat with a slash:</p>
+<div class="scroll"><table>
+<tr><td><code>/tsjava help</code></td><td>Overview</td></tr>
+<tr><td><code>/tsjava list</code></td><td>All modules and their state</td></tr>
+<tr><td><code>/tsjava info &lt;module&gt;</code></td><td>Details about one module</td></tr>
+<tr><td><code>/tsjava reload</code></td><td>Reload modules</td></tr>
+<tr><td><code>/tsjava survey</code></td><td>Writes down which internal classes your client has</td></tr>
+<tr><td><code>/tsjava diag</code></td><td>Information for troubleshooting</td></tr>
+</table></div>
+</section>
+
+<section id="widgets">
+<h2>Widgets</h2>
+<p>Widgets sit in the info area, where avatars are shown. You write a function that describes what to show right now. It is called again after every click, when you switch servers, and when somebody joins, leaves or changes channel.</p>
+<div class="tabs">
+<pre data-lang="js">let volume = 100;
+widget("Mixer", (w, server) =&gt; [
+    w.title("Mixer"),
+    server &amp;&amp; w.text(server.currentChannel.name),
+    w.slider(volume + " %", 0, 200, volume, v =&gt; { volume = Math.round(v); }),
+    w.row(
+        w.button("Quiet", () =&gt; { volume = 20; }),
+        w.button("Normal", () =&gt; { volume = 100; })
+    )
+]);
+
+// Drawn again every second
+widget("Clock", { every: 1 }, w =&gt; w.title(new Date().toTimeString().slice(0, 8)));</pre>
+<pre data-lang="java">int[] n = {0};
+Widget widget = widgets().add("counter", "Counter", server -&gt; column(
+        title("Count: " + n[0]),
+        server == null ? small("Not connected") : text(server.name()),
+        row(button("Plus", () -&gt; n[0]++), button("Reset", () -&gt; n[0] = 0))));
+
+widget.update();          // draw again by hand
+widget.updateEvery(1);    // draw again every second</pre>
+</div>
+<p>In Java the pieces come from <code>import static dev.tsjava.api.widget.Element.*</code>.</p>
+<div class="scroll"><table>
+<tr><th>JavaScript</th><th>Java</th><th>Shows</th></tr>
+<tr><td><code>w.text</code>, <code>title</code>, <code>bold</code>, <code>small</code></td><td>the same</td><td>Text in four styles</td></tr>
+<tr><td><code>w.button(text, fn)</code></td><td><code>button</code></td><td>Button</td></tr>
+<tr><td><code>w.list(items, (text, index) =&gt; ...)</code></td><td><code>items(list, index -&gt; ...)</code></td><td>Clickable list</td></tr>
+<tr><td><code>w.slider(text, min, max, value, fn)</code></td><td><code>slider</code></td><td>Slider</td></tr>
+<tr><td><code>w.check(text, on, fn)</code></td><td><code>check</code></td><td>Checkbox</td></tr>
+<tr><td><code>w.input(hint, fn)</code></td><td><code>input</code></td><td>Text field, Enter submits</td></tr>
+<tr><td><code>w.bar(text, 0…1)</code></td><td><code>bar</code></td><td>Progress</td></tr>
+<tr><td><code>w.image(file, height)</code></td><td><code>image</code></td><td>Picture, in JavaScript from the module's folder</td></tr>
+<tr><td><code>w.line()</code>, <code>w.row(...)</code>, <code>w.column(...)</code></td><td>the same</td><td>Line, side by side, one below the other</td></tr>
+</table></div>
+<h3>Arranging widgets</h3>
+<p>Choose <b>Plugins → Edit widgets</b>. Drag a widget to move it, or drag its blue corner to resize it. Under <b>Widgets ▾</b> you can hide single widgets, put them above the info text or reset their positions. Click <b>Done</b> when you are finished. Everything is saved.</p>
+</section>
+
+<section id="windows">
+<h2>Menus and windows</h2>
+<div class="tabs">
+<pre data-lang="js">clientMenu("Poke", c =&gt; c.poke("Hey!"));               // right-click on a person
+channelMenu("Go here", ch =&gt; ch.join());              // right-click on a channel
+hotkey("mute", "Mute microphone", () =&gt; server.setMicrophoneMuted(true));
+clientInfo(c =&gt; c.isAway ? "Away: " + c.awayMessage : null);</pre>
+<pre data-lang="java">hooks().clientMenu("Poke", c -&gt; c.poke("Hey!"));
+hooks().channelMenu("Go here", Channel::join);
+hooks().clientInfo(c -&gt; c.isAway() ? "Away: " + c.awayMessage() : null);
+
+ui().menu("Tools").addAction("Hello", () -&gt; teamSpeak().printToCurrentTab("Hello"));
+ui().addToolBarButton("Java", "Shows my window",
+        () -&gt; ui().window("My window", 400, 300, () -&gt; new javax.swing.JLabel("Swing in TeamSpeak")));
+ui().embed(Section.CHAT_TABS, Placement.TAB, () -&gt; new javax.swing.JTextArea()).setTitle("Notes");
+ui().dock("Side panel", DockArea.RIGHT, () -&gt; new javax.swing.JPanel());</pre>
+</div>
+<p class="note">TeamSpeak reads right-click menus and hotkeys only once, when it starts. New entries appear after a restart. The user picks the key in the hotkey settings.</p>
+<p>Swing content takes on TeamSpeak's colours and font. Widgets are easier for small things, Swing is for windows of your own.</p>
+</section>
+
+<section id="sound">
+<h2>Sound and 3D</h2>
+<div class="tabs">
+<pre data-lang="js">audio.mic("pitch", -4);            // others hear you deeper
+audio.voices("telephone");         // you hear everybody as if on the phone
+audio.voice(server.clients[0], "volume", 0.3);
+audio.speakTone(660, 0.4);         // everybody in the channel hears a tone
+
+space.circle(server.currentChannel.clients.filter(c =&gt; !c.isSelf), 2);
+space.reset();</pre>
+<pre data-lang="java">Server server = teamSpeak().servers().current().orElseThrow();
+audio().microphone(Effects.pitch(-4).then(Effects.echo(0.2, 0.4)));
+audio().voices(Effects::telephone);
+
+// An effect of your own: quieter, straight on the samples
+audio().microphone(block -&gt; {
+    short[] s = block.samples();
+    for (int i = 0; i &lt; s.length; i++) {
+        s[i] /= 2;
+    }
+});
+
+audio().play(server, dataFolder().resolve("gong.wav"), false);                  // only for you
+audio().speak(server, AudioClip.load(dataFolder().resolve("gong.wav")));        // for everybody
+audio().space(server).circle(server.currentChannel().clients(), 2);</pre>
+</div>
+<p>The effects are <code>volume</code>, <code>robot</code>, <code>echo</code>, <code>muffled</code>, <code>telephone</code>, <code>distortion</code> and <code>pitch</code>. Put your own sounds as WAV files into the module's folder, then use <code>audio.play("gong.wav")</code> and <code>audio.speak("gong.wav")</code>. If your microphone is off, only the sound is sent, not what the microphone picks up.</p>
+<p class="note">Your own effects in Java run on TeamSpeak's audio thread. Keep them short: no files, no waiting, no network.</p>
+</section>
+
+<section id="client">
+<h2>Changing the client</h2>
+<p>Here you reach the real parts of the client, beyond what TeamSpeak allows plugins to do. Everything is undone as soon as the module stops.</p>
+<div class="tabs">
+<pre data-lang="js">change("QStatusBar", "styleSheet", "background: hotpink");
+intercept("MainWindow", "Close", e =&gt; e.cancel());     // the window cannot be closed
+onSignal("ServerViewManager", "serverStatusChanged", (id, status) =&gt; log(id, status));</pre>
+<pre data-lang="java">ClientObjects client = ui().objects();
+client.change("QStatusBar", "styleSheet", "background: hotpink");
+client.intercept("MainWindow", "Close", InterceptedEvent::cancel);
+client.first("QTreeView").thenAccept(tree -&gt; tree.orElseThrow().items()
+        .thenAccept(rows -&gt; logger().info("{}", rows)));</pre>
+</div>
+<p>The Module Manager shows which parts exist, under <b>Client objects</b>. Select one, click <b>Watch signals</b> and do something in TeamSpeak. <b>Copy Java</b> gives you the matching code. These names are not official and can change with a client update.</p>
+</section>
+
+<section id="sdk">
+<h2>SDK functions</h2>
+<p><code>teamSpeak().sdk()</code> has every function of the TeamSpeak plugin SDK under its original name. Use it when the high-level objects cannot do something yet, such as bans, server groups, files or creating channels.</p>
+<ul>
+<li>Almost every function first wants the ID of the connection (<code>server.id()</code>).</li>
+<li>Read values with <code>get…VariableAsString</code> or <code>AsInt</code> and a constant with <code>.value()</code>.</li>
+<li>Error codes become a <code>TeamSpeakException</code>.</li>
+<li>Everything that starts with <code>request</code> asks the server. The last parameter, <code>returnCode</code>, may be <code>null</code>. If the server refuses, a <code>ServerErrorEvent</code> arrives later.</li>
+</ul>
+<p>You can mix both levels freely: the objects keep no state of their own and give you their IDs with <code>id()</code>.</p>
+<pre data-lang="java">Ts3Functions sdk = teamSpeak().sdk();
+long c = sdk.getCurrentServerConnectionHandlerID();
+
+// Reading
+String serverName = sdk.getServerVariableAsString(c, VirtualServerProperties.NAME.value());
+for (int id : sdk.getClientList(c)) {
+    logger().info("{}: {}", id, sdk.getClientVariableAsString(c, id, ClientProperties.NICKNAME.value()));
+}
+
+// Creating a channel: new channels have ID 0 until the server has created them
+sdk.setChannelVariableAsString(c, 0, ChannelProperties.NAME.value(), "New room");
+sdk.setChannelVariableAsString(c, 0, ChannelProperties.TOPIC.value(), "Made by a module");
+sdk.flushChannelCreation(c, 0, null);
+
+// Giving somebody a server group: high level to find them, low level to do it
+Client anna = teamSpeak().servers().get(c).findClients("anna").get(0);
+sdk.requestServerGroupAddClient(c, 7, anna.databaseId(), null);
+
+try {
+    sdk.getChannelOfClient(c, 9999);
+} catch (TeamSpeakException e) {
+    logger().warn("{}: {}", e.errorName(), e.getMessage());
+}</pre>
+<p>In JavaScript the same object is called <code>sdk</code>:</p>
+<pre data-lang="js">const c = server.id;
+log(sdk.getClientList(c).length, "people visible");</pre>
+</section>
+
+<section id="raw">
+<h2>Raw events</h2>
+<p>Every SDK callback is an event in <code>dev.tsjava.api.event.sdk</code>, named after <code>ts3plugin_onXxxEvent</code>. All of them have <code>connectionId()</code>.</p>
+<pre data-lang="java" data-wrap="members">@Subscribe
+public void onServerError(ServerErrorEvent e) {
+    logger().warn("The server says: {} ({})", e.errorMessage(), e.error());
+}
+
+/** Keeps TeamSpeak from showing the poke. */
+@Subscribe
+public void noPokes(ClientPokeEvent e) {
+    e.setCancelled(true);
+}</pre>
+<ul>
+<li>You can cancel text messages, pokes and server errors with <code>setCancelled(true)</code>. Only Java can do this.</li>
+<li>Order: <code>LOWEST</code> runs first, <code>MONITOR</code> last. In <code>MONITOR</code> you should only watch.</li>
+<li>Audio events such as <code>EditCapturedVoiceDataEvent</code> arrive very often, and only if you subscribe to exactly that type. <code>audio()</code> is usually the better choice.</li>
+<li>Events run on TeamSpeak's thread. Do not compute or load anything slow there, start a thread of your own for that.</li>
+</ul>
+<p>In JavaScript you get the same events by class name:</p>
+<pre data-lang="js">on("ServerErrorEvent", e =&gt; log(e.errorMessage));</pre>
+</section>
+
+<section id="qt">
+<h2>Qt directly</h2>
+<p>The client is built with Qt 5. <code>ui().withQt(main -&gt; ...)</code> gives you the real main window as a QtJambi object, and with it everything Qt can do. There are two traps:</p>
+<ul>
+<li>Do not connect signals to lambdas, but to a class of your own that implements <code>QMetaObject.Slot0</code> or <code>Slot1</code>. Lambdas are silently never called.</li>
+<li>Never give <code>QTimer.singleShot</code> a lambda. It crashes the client. Wait on a Java thread and then go back with <code>withQt</code>.</li>
+</ul>
+<pre data-lang="java">ui().describe().thenAccept(outline -&gt; logger().info(outline));   // write the window's structure to the log</pre>
+</section>
+
+<section id="recipes">
+<h2>Recipes</h2>
+<p>Finished ideas to copy. Each one is a complete module.</p>
+<h3>Remind me</h3>
+<pre data-lang="js">// !remind 10 Take the pizza out
+command("remind", (msg, minutes) =&gt; {
+    const text = msg.text.split(" ").slice(2).join(" ") || "Time is up";
+    if (!(Number(minutes) &gt; 0)) return "Usage: !remind 10 Take the pizza out";
+    after(Number(minutes) * 60, () =&gt; { show("⏰ " + text); audio.play("gong.wav"); });
+    return `I will remind you in ${minutes} minutes`;
+});</pre>
+<p>Put a <code>gong.wav</code> into the module's folder for this (<code>tsjava/config/&lt;module&gt;</code>).</p>
+<h3>Bring somebody here</h3>
+<pre data-lang="js">// !bring anna   (you need the permission to move others)
+command("bring", (msg, name = "") =&gt; {
+    const found = server.findClients(name);
+    if (found.length !== 1) return `${found.length} matches, please be more precise`;
+    found[0].moveTo(server.currentChannel);
+    return `Bringing ${found[0].nickname}`;
+});</pre>
+<h3>Channel poll</h3>
+<pre data-lang="js">let votes = null;
+command("poll", msg =&gt; {
+    votes = {};
+    server.currentChannel.sendMessage(msg.text.split(" ").slice(1).join(" ") + "  Answer with !yes or !no");
+    after(60, () =&gt; {
+        const all = Object.values(votes);
+        const yes = all.filter(v =&gt; v).length;
+        server.currentChannel.sendMessage(`Result: ${yes} yes, ${all.length - yes} no`);
+        votes = null;
+    });
+});
+function vote(msg, value) {
+    if (!votes) return "There is no poll right now";
+    votes[msg.fromUniqueId] = value;
+    return "Counted";
+}
+command("yes", { everyone: true }, msg =&gt; vote(msg, true));
+command("no", { everyone: true }, msg =&gt; vote(msg, false));</pre>
+<h3>Who was here?</h3>
+<pre data-lang="js">on("leave", e =&gt; {
+    const list = store.get("list", []);
+    list.unshift(new Date().toLocaleTimeString() + "  " + e.nickname);
+    store.set("list", list.slice(0, 20));
+    history.update();
+});
+const history = widget("Left recently", w =&gt; w.list(store.get("list", [])));</pre>
+<h3>Soundboard</h3>
+<pre data-lang="js">const sounds = ["gong", "fanfare", "applause"];   // gong.wav, fanfare.wav … in the module's folder
+widget("Soundboard", w =&gt; sounds.map(k =&gt; w.button(k, () =&gt; audio.speak(k + ".wav"))));</pre>
+</section>
+
+<section id="js-table">
+<h2>All JS functions</h2>
+<div class="scroll"><table>
+<tr><th>Function</th><th>What it does</th></tr>
+<tr><td><code>show(...)</code>, <code>log(...)</code></td><td>Write to your chat (only you see it) or to the log</td></tr>
+<tr><td><code>command(name, {everyone}, fn)</code></td><td>Chat command</td></tr>
+<tr><td><code>on(event, fn)</code></td><td>Listen to an event</td></tr>
+<tr><td><code>every(seconds, fn)</code>, <code>after(seconds, fn)</code></td><td>Repeat, or once later</td></tr>
+<tr><td><code>onStop(fn)</code></td><td>When the module is switched off</td></tr>
+<tr><td><code>widget(title, {every, id}, fn)</code></td><td>Widget in the info area. Returns <code>update()</code> and <code>remove()</code></td></tr>
+<tr><td><code>menu(text, fn)</code>, <code>button(text, tip, fn)</code></td><td>Entry in the Plugins menu, button in the toolbar</td></tr>
+<tr><td><code>clientMenu</code>, <code>channelMenu (text, fn)</code></td><td>Entry in the right-click menu</td></tr>
+<tr><td><code>hotkey(id, description, fn)</code></td><td>Action for a key</td></tr>
+<tr><td><code>clientInfo</code>, <code>channelInfo</code>, <code>serverInfo (fn)</code></td><td>Extra text in the info area</td></tr>
+<tr><td><code>audio.mic / voices / voice / output</code></td><td>Effects</td></tr>
+<tr><td><code>audio.play(file, {loop})</code>, <code>audio.speak(file)</code>, <code>audio.speakTone(hertz, seconds)</code></td><td>Sounds for you or for everybody</td></tr>
+<tr><td><code>space.circle / place / listenAt / look / range / reset</code></td><td>Where voices come from</td></tr>
+<tr><td><code>change(class, property, value)</code></td><td>Change parts of the client</td></tr>
+<tr><td><code>intercept(class, event, fn)</code></td><td>See and stop clicks and keys before the client does</td></tr>
+<tr><td><code>onSignal</code>, <code>onObject</code></td><td>Listen to parts of the client</td></tr>
+<tr><td><code>store.get(key, fallback)</code>, <code>store.set(key, value)</code></td><td>Values that survive restarts</td></tr>
+<tr><td><code>server</code>, <code>servers</code>, <code>me</code></td><td>Current server, all servers, you</td></tr>
+<tr><td><code>sdk</code>, <code>ui</code>, <code>module</code></td><td>The Java API behind it</td></tr>
+</table></div>
+</section>
+
+<section id="reference">
+<h2>API reference</h2>
+<p>The complete Java API, generated from the source code. <b>High level</b> is the convenient layer, <b>low level</b> the one-to-one SDK with its events and constants.</p>
+<label for="search">Search for a class, method or description</label>
+<input id="search" type="search" placeholder="e.g. moveTo, avatar, ban" autocomplete="off">
+<div class="filters" role="group" aria-label="Level">
+<label><input type="radio" name="area" value="" checked> All</label>
+<label><input type="radio" name="area" value="high"> High level</label>
+<label><input type="radio" name="area" value="low"> Low level</label>
+<span id="count" aria-live="polite"></span></div>
+<div id="types"></div>
+</section>
+
+<section id="faq">
+<h2>FAQ</h2>
+<details><summary>JavaScript or Java?</summary><p>JavaScript for commands, small widgets and anything you want to try quickly. Java once you need libraries, tests, sound effects of your own or events you can cancel.</p></details>
+<details><summary>My module does nothing. Where do I see why?</summary><p>Open the Module Manager. A failed module shows the reason there. Details are in <code>tsjava/logs/latest.log</code>. For more output, add <code>-Dtsjava.debug=true</code> to <code>jvm.options</code> and restart TeamSpeak.</p></details>
+<details><summary>My right-click entry or hotkey is missing</summary><p>TeamSpeak reads both only when it starts. Restart the client once.</p></details>
+<details><summary>Why don't I see everybody on the server?</summary><p>The server only reports people in channels you are subscribed to. Subscribe to all channels in the client or use <code>channel.subscribe()</code>.</p></details>
+<details><summary>Kicking or moving somebody just doesn't happen</summary><p>You probably lack the permission. The server then answers with a <code>ServerErrorEvent</code>. A convenient result directly on the action is planned.</p></details>
+<details><summary>Can a module crash TeamSpeak?</summary><p>Scripts run on a thread of their own and are stopped after ten seconds, so an endless loop does not freeze anything. Java modules run in the same process as the client. With <code>withQt</code> or slow sound effects they can disturb it.</p></details>
+<details><summary>Are modules safe?</summary><p>Not by themselves. Modules and scripts have the same rights as TeamSpeak and can also read your files. Only install what you know or whose author you trust.</p></details>
+<details><summary>Which JavaScript works?</summary><p>Modern JavaScript with arrow functions, template strings, <code>?.</code> and <code>??</code>. Not included are <code>class</code>, <code>async/await</code>, <code>for (const … of …)</code> (use <code>let</code>), rest parameters and <code>f(...list)</code>. Browser features such as <code>document</code> or <code>fetch</code> do not exist.</p></details>
+<details><summary>Do others see my widgets or hear my effects?</summary><p>Widgets, menus and <code>audio.voices</code> exist only on your side. Others can hear <code>audio.mic</code> and <code>audio.speak</code>.</p></details>
+<details><summary>Do others need TSJava to use my commands?</summary><p>No. With <code>everyone: true</code>, an ordinary message is enough. Your client has to be running.</p></details>
+<details><summary>Which systems are supported?</summary><p>It is tested on Windows with TeamSpeak 3.6.2. Linux and macOS are prepared but have not been tried yet. TSJava is not made for the new TeamSpeak client (versions 5 and 6).</p></details>
+<details><summary>Where are the files?</summary><p>On Windows in <code>%APPDATA%\TS3Client\plugins\tsjava</code>: <code>modules</code> for modules, <code>config/&lt;module&gt;</code> for their data, <code>logs</code> for logs. Widget positions are in <code>config/widgets.properties</code>.</p></details>
+</section>
+</main>
+<script src="levels.js"></script>
+<script src="reference.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const TOKENS = /(\/\/[^\n]*|\/\*[\s\S]*?\*\/)|("(?:[^"\\\n]|\\.)*"|`(?:[^`\\]|\\.)*`)|\b(const|let|return|if|else|for|function|new|public|final|class|extends|void|import|static|try|catch|int|long|short|null|true|false)\b/g;
+const paint = s => { let out = "", last = 0; for (const m of s.matchAll(TOKENS)) { out += esc(s.slice(last, m.index)) + `<span class="${m[1] ? "c" : m[2] ? "s" : "k"}">${esc(m[0])}</span>`; last = m.index + m[0].length; } return out + esc(s.slice(last)); };
+
+// Examples: colours, copy button, JavaScript/Java tabs
+document.querySelectorAll("pre[data-lang]").forEach(pre => {
+  const text = pre.textContent;
+  if (/^(js|java)$/.test(pre.dataset.lang)) pre.innerHTML = paint(text);
+  const b = document.createElement("button");
+  b.className = "copy"; b.textContent = "Copy";
+  b.onclick = async () => { try { await navigator.clipboard.writeText(text); b.textContent = "Copied"; } catch { b.textContent = "Select it instead"; } setTimeout(() => b.textContent = "Copy", 1500); };
+  pre.append(b);
+});
+const lang = () => { try { return localStorage.tsjavaLang || "js"; } catch { return "js"; } };
+function chooseLang(l) {
+  try { localStorage.tsjavaLang = l; } catch {}
+  document.querySelectorAll(".tabs").forEach(t => {
+    t.querySelectorAll("pre").forEach(p => p.hidden = p.dataset.lang !== l);
+    t.querySelectorAll("[role=tab]").forEach(b => b.setAttribute("aria-selected", b.dataset.l === l));
+  });
+}
+document.querySelectorAll(".tabs").forEach(t => {
+  const list = document.createElement("div"); list.setAttribute("role", "tablist");
+  [["js", "JavaScript"], ["java", "Java"]].forEach(([l, name]) => {
+    const b = document.createElement("button"); b.setAttribute("role", "tab"); b.dataset.l = l; b.textContent = name;
+    b.onclick = () => { const y = b.getBoundingClientRect().top; chooseLang(l); scrollBy({ top: b.getBoundingClientRect().top - y, behavior: "instant" }); };
+    list.append(b);
+  });
+  t.prepend(list);
+});
+chooseLang(lang());
+
+// Learning game
+let solved = [], level = 0, chosen = [], active = 0, finished = false;
+try { solved = JSON.parse(localStorage.tsjavaSolved || "[]"); } catch {}
+const shuffle = a => a.map(x => [Math.random(), x]).sort((p, q) => p[0] - q[0]).map(p => p[1]);
+let order = [];
+function open(i) {
+  level = i; const l = LEVELS[i];
+  chosen = l.gaps.map(() => null); active = 0; finished = false;
+  order = l.gaps.map(shuffle);
+  $("title").textContent = `${i + 1}. ${l.title}`; $("task").innerHTML = l.text;
+  $("feedback").innerHTML = ""; $("chat").innerHTML = "<small>What happens in TeamSpeak</small>";
+  draw();
+}
+function draw(wrong = []) {
+  const l = LEVELS[level];
+  $("steps").innerHTML = "";
+  LEVELS.forEach((x, i) => {
+    const b = document.createElement("button");
+    b.textContent = solved.includes(i) ? "✓" : i + 1; b.title = x.title; b.setAttribute("aria-label", `Task ${i + 1}: ${x.title}`);
+    b.className = (solved.includes(i) ? "done " : "") + (i === level ? "now" : "");
+    b.disabled = i > 0 && !solved.includes(i) && !solved.includes(i - 1) && i !== level;
+    b.onclick = () => open(i); $("steps").append(b);
+  });
+  $("puzzle").innerHTML = paint(l.code.replace(/\{\{(\d)\}\}/g, "\u0001$1")).replace(/\u0001(\d)/g, (m, g) =>
+    `<button class="gap${+g === active && !finished ? " active" : ""}${wrong.includes(+g) ? " wrong" : ""}" data-g="${g}" aria-label="Gap ${+g + 1}">${chosen[g] === null ? "&nbsp;?&nbsp;" : esc(chosen[g][0])}</button>`);
+  $("puzzle").querySelectorAll(".gap").forEach(b => b.onclick = () => { if (!finished) { active = +b.dataset.g; draw(); } });
+  $("options").innerHTML = "";
+  if (!finished) order[active].forEach(o => {
+    const b = document.createElement("button"); b.textContent = o[0];
+    b.onclick = () => { chosen[active] = o; const next = chosen.findIndex(c => c === null); if (next >= 0) active = next; $("feedback").innerHTML = ""; draw(); };
+    $("options").append(b);
+  });
+  $("run").textContent = !finished ? "Run" : level + 1 < LEVELS.length ? "Next" : "Start over";
+  $("run").disabled = chosen.includes(null);
+}
+$("run").onclick = () => {
+  const l = LEVELS[level];
+  if (finished) return open((level + 1) % LEVELS.length);
+  const wrong = chosen.map((c, g) => c === l.gaps[g][0] ? -1 : g).filter(g => g >= 0);
+  if (wrong.length) {
+    active = wrong[0]; draw(wrong);
+    $("feedback").innerHTML = `<div class="bad">${esc(chosen[wrong[0]][0])}: ${esc(chosen[wrong[0]][1])}</div>`;
+    return;
+  }
+  finished = true;
+  if (!solved.includes(level)) solved.push(level);
+  try { localStorage.tsjavaSolved = JSON.stringify(solved); } catch {}
+  draw();
+  $("feedback").innerHTML = `<div class="good">Correct. ${l.learned}${solved.length === LEVELS.length ? " <b>All tasks solved!</b> Continue with the <a href='#recipes'>recipes</a>." : ""}</div>`;
+  $("chat").innerHTML = "<small>What happens in TeamSpeak</small>";
+  l.result.forEach(([who, text, value, label]) => {
+    const d = document.createElement("div");
+    if (who === "widget") {
+      let n = 0; d.className = "w"; d.innerHTML = `${esc(text)}<b>0</b><button>${esc(label)}</button>`;
+      d.querySelector("button").onclick = () => d.querySelector("b").textContent = ++n;
+    } else if (who === "sys") d.innerHTML = `<i>${esc(text)}</i>`;
+    else d.innerHTML = `<b>${who === "you" ? "You" : who === "me" ? "Module (only you see this)" : esc(who)}:</b> ${esc(text)}`;
+    $("chat").append(d);
+  });
+};
+open(Math.max(0, LEVELS.findIndex((l, i) => !solved.includes(i))));
+
+// Reference
+const box = $("types");
+function search() {
+  const words = $("search").value.toLowerCase().split(/\s+/).filter(Boolean);
+  const area = document.querySelector("[name=area]:checked").value;
+  const hit = s => words.every(w => s.toLowerCase().includes(w));
+  const light = s => { let h = esc(s); if (words.length === 1 && /^\w+$/.test(words[0])) h = h.replace(new RegExp(words[0], "gi"), "<mark>$&</mark>"); return h; };
+  box.innerHTML = ""; let types = 0, members = 0;
+  const found = [];
+  for (const t of REFERENCE) {
+    if (area && t.a !== area) continue;
+    const whole = !words.length || hit(t.n);
+    const m = whole ? t.m : t.m.filter(x => hit(t.n + " " + x[0] + " " + x[1]));
+    if (whole || m.length || hit(t.n + " " + t.d)) found.push([t, m, whole]);
+  }
+  if (words.length) found.sort((a, b) => b[2] - a[2]);
+  for (const [t, m, whole] of found) {
+    types++; members += m.length;
+    const d = document.createElement("details"); d.className = "type";
+    d.innerHTML = `<summary><b>${light(t.n)}</b><span>${t.k} · ${t.p.replace("dev.tsjava.api", "api")} · ${m.length}</span></summary>`;
+    const fill = () => { if (d.childElementCount === 1) d.insertAdjacentHTML("beforeend", `<div>${t.d ? `<p>${light(t.d)}</p>` : ""}<dl>${m.map(x => `<dt>${light(x[0])}</dt>${x[1] ? `<dd>${light(x[1])}</dd>` : ""}`).join("")}</dl></div>`); };
+    d.ontoggle = fill;
+    if (words.length && types <= 8) { fill(); d.open = true; }
+    box.append(d);
+  }
+  $("count").textContent = types ? `${types} ${types === 1 ? "type" : "types"}, ${members} ${members === 1 ? "member" : "members"}` : "Nothing found. Try a shorter word.";
+}
+$("search").oninput = search;
+document.querySelectorAll("[name=area]").forEach(r => r.onchange = search);
+search();
+
+// Where am I
+const links = [...document.querySelectorAll("nav a")];
+const spy = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) links.forEach(a => a.classList.toggle("here", a.hash === "#" + e.target.id)); }), { rootMargin: "-10% 0px -80% 0px" });
+document.querySelectorAll("main section").forEach(s => spy.observe(s));
+</script>
+</body>
+</html>

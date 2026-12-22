@@ -151,6 +151,10 @@
                                     <fileset dir="${project.basedir}/../examples/js" includes="*.js"/>
                                 </copy>
                                 <copy file="${project.basedir}/../packaging/jvm.options" todir="${data.dir}"/>
+                                <copy file="${project.basedir}/../packaging/preview.cmd" todir="${data.dir}"/>
+                                <copy todir="${data.dir}/docs">
+                                    <fileset dir="${project.basedir}/../docs" includes="index.html"/>
+                                </copy>
                                 <copy file="${project.basedir}/../packaging/package.ini" todir="${stage.dir}">
                                     <filterset>
                                         <filter token="VERSION" value="${project.version}"/>

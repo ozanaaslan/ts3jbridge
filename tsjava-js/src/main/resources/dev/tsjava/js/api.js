@@ -89,6 +89,42 @@
         reset: function () { host.resetSpace(); }
     };
 
+    // --- widgets in the info area
+    function element(v) {
+        if (Array.isArray(v)) return make.column.apply(null, v);
+        return v !== null && typeof v === "object" ? v : host.text(String(v), "NORMAL");
+    }
+    // undefined, null and false are left out, so that  condition && w.text(...)  works
+    function elements(values) {
+        return Array.prototype.filter.call(values, function (v) { return v !== undefined && v !== null && v !== false; }).map(element);
+    }
+    var make = {
+        text: function (t) { return host.text(String(t), "NORMAL"); },
+        title: function (t) { return host.text(String(t), "TITLE"); },
+        bold: function (t) { return host.text(String(t), "BOLD"); },
+        small: function (t) { return host.text(String(t), "SMALL"); },
+        button: function (label, f) { return host.button(String(label), fn(f, "w.button(text, ...)")); },
+        image: function (file, height) { return host.image(file, height || 120); },
+        list: function (items, f) { return host.list(Array.prototype.map.call(items, String), f || null); },
+        slider: function (label, min, max, v, f) { return host.slider(String(label), min, max, v, fn(f, "w.slider(label, min, max, value, ...)")); },
+        check: function (label, on, f) { return host.check(String(label), !!on, fn(f, "w.check(label, on, ...)")); },
+        input: function (hint, f) { return host.input(String(hint), fn(f, "w.input(hint, ...)")); },
+        bar: function (label, v) { return host.bar(String(label), v); },
+        line: function () { return host.line(); },
+        row: function () { return host.row(elements(arguments)); },
+        column: function () { return host.column(elements(arguments)); }
+    };
+    global.widget = function (title, options, f) {
+        if (typeof options === "function") { f = options; options = {}; }
+        fn(f, "widget(title, ...)");
+        var id = options.id || title.toLowerCase().replace(/[^a-z0-9._-]+/g, "-").slice(0, 64) || "widget";
+        var w = host.widget(id, title, options.every || 0, function (server) {
+            var shown = f(make, server);
+            return element(shown === undefined || shown === null ? [] : shown);
+        });
+        return { update: function () { w.update(); }, remove: function () { w.remove(); } };
+    };
+
     // --- values that survive a restart (config/<module>/store.json)
     var data = null;
     function store() { return data === null ? (data = JSON.parse(host.readStore())) : data; }

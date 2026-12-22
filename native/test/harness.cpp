@@ -5,6 +5,7 @@
 // Usage: tsjava_harness <path to tsjava_<platform> library>
 // Exit code 0 = every step behaved.
 
+#include <atomic>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -29,7 +30,7 @@ static void closeLib(void* l) { dlclose(l); }
 namespace {
 std::string g_printed;
 std::string g_logged;
-int g_live = 0;  // TeamSpeak-allocated blocks not freed yet
+std::atomic<int> g_live{0};  // TeamSpeak-allocated blocks not freed yet
 
 char* dup(const char* s) {
     std::size_t n = std::strlen(s) + 1;
@@ -110,6 +111,8 @@ unsigned int fakeChannelClientList(uint64 sch, uint64, anyID** r) { return fakeC
 unsigned int fakeSelfVarString(uint64 sch, size_t flag, char** r) { return fakeClientVarString(sch, 7, flag, r); }
 unsigned int fakeClientVarInt(uint64, anyID, size_t, int* r) { *r = 0; return ERROR_ok; }
 unsigned int fakeSelfVarInt(uint64, size_t, int* r) { *r = 0; return ERROR_ok; }
+unsigned int fakeConnections(uint64** r) { return fakeChannelList(0, r); }
+unsigned int fakeConnectionStatus(uint64, int* r) { *r = STATUS_CONNECTION_ESTABLISHED; return ERROR_ok; }
 void fakeMenuEnabled(const char*, int, int) {}
 
 int failures = 0;
@@ -169,6 +172,8 @@ bool runSession(const char* path, int round) {
     fns.getChannelVariableAsUInt64 = &fakeChannelVarUInt64;
     fns.getParentChannelOfChannel = &fakeParentChannel;
     fns.getChannelList = &fakeChannelList;
+    fns.getServerConnectionHandlerList = &fakeConnections;
+    fns.getConnectionStatus = &fakeConnectionStatus;
     fns.getChannelClientList = &fakeChannelClientList;
     fns.getClientSelfVariableAsString = &fakeSelfVarString;
     fns.getClientVariableAsInt = &fakeClientVarInt;

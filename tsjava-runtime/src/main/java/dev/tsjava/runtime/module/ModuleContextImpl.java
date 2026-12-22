@@ -13,7 +13,7 @@ import java.nio.file.Path;
 
 record ModuleContextImpl(ModuleDescriptor descriptor, Logger logger, EventBus events, TeamSpeak teamSpeak, Path configRoot,
                          ModuleRegistry modules, dev.tsjava.api.ui.Ui ui, dev.tsjava.api.hook.Hooks hooks,
-                         dev.tsjava.api.audio.Audio audio) implements ModuleContext {
+                         dev.tsjava.api.audio.Audio audio, dev.tsjava.api.widget.Widgets widgets) implements ModuleContext {
 
     @Override
     public Path dataFolder() {

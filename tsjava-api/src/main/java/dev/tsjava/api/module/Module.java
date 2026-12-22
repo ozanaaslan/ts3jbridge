@@ -71,6 +71,10 @@ public abstract class Module {
         return context().audio();
     }
 
+    public final dev.tsjava.api.widget.Widgets widgets() {
+        return context().widgets();
+    }
+
     public final Path dataFolder() {
         return context().dataFolder();
     }

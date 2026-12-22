@@ -280,4 +280,96 @@ class ClientObjectsTest {
         QCoreApplication.processEvents();
         assertTrue(LOG.stream().anyMatch(l -> l.contains("unknown event type 'Klick'")), LOG.toString());
     }
+
+    // ---- widgets ------------------------------------------------------------------------------
+
+    private static void mouse(QWidget on, io.qt.core.QEvent.Type type, int x, int y) {
+        var held = type == io.qt.core.QEvent.Type.MouseButtonRelease ? Qt.MouseButton.NoButton : Qt.MouseButton.LeftButton;
+        var button = type == io.qt.core.QEvent.Type.MouseMove ? Qt.MouseButton.NoButton : Qt.MouseButton.LeftButton;
+        // Global positions as if the widget had stayed where it was when the button went down.
+        QCoreApplication.sendEvent(on, new io.qt.gui.QMouseEvent(type, new io.qt.core.QPointF(x, y), new io.qt.core.QPointF(1000 + x, 1000 + y),
+                button, new Qt.MouseButtons(held), new Qt.KeyboardModifiers(Qt.KeyboardModifier.NoModifier)));
+    }
+
+    private static void drag(QWidget cover, int x, int y, int dx, int dy) {
+        mouse(cover, io.qt.core.QEvent.Type.MouseButtonPress, x, y);
+        mouse(cover, io.qt.core.QEvent.Type.MouseMove, x + dx / 2, y + dy / 2);
+        mouse(cover, io.qt.core.QEvent.Type.MouseMove, x + dx, y + dy);
+        mouse(cover, io.qt.core.QEvent.Type.MouseButtonRelease, x + dx, y + dy);
+        for (int i = 0; i < 10; i++) {
+            QCoreApplication.processEvents(); // drawing again is posted
+        }
+    }
+
+    @Test
+    void widgetsCanBeUsedMovedAndResized() throws Exception {
+        PreviewWorld world = new PreviewWorld(text -> { });
+        Path file = Files.createTempFile("widgets", ".properties");
+        Files.delete(file);
+        var registry = new dev.tsjava.runtime.widget.WidgetRegistry(world,
+                new dev.tsjava.runtime.event.EventBusImpl().view("test", LOGGER), file, LOGGER);
+        int[] n = new int[1];
+        String[] typed = new String[1];
+        var widgets = registry.forOwner("m", LOGGER);
+        widgets.add("a", "A", s -> dev.tsjava.api.widget.Element.button("n" + n[0], () -> n[0]++));
+        widgets.add("b", "B", s -> dev.tsjava.api.widget.Element.column(
+                dev.tsjava.api.widget.Element.input("name", t -> typed[0] = t), dev.tsjava.api.widget.Element.text("typed " + typed[0])));
+
+        QWidget parent = new QWidget();
+        parent.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen);
+        parent.resize(320, 600);
+        QVBoxLayout layout = new QVBoxLayout(parent);
+        layout.setContentsMargins(0, 0, 0, 0);
+        layout.addWidget(new QLabel("info"));
+        WidgetBoard board = new WidgetBoard(parent, registry, () -> { });
+        layout.addWidget(board);
+        registry.onChange(() -> QtThread.post(board, board::refresh));
+        parent.show();
+        board.refresh();
+
+        // Using them
+        pump(() -> board.findChild(QPushButton.class) != null && board.findChildren(QPushButton.class).stream().anyMatch(b -> b.text().equals("n0")));
+        QPushButton roll = board.findChildren(QPushButton.class).stream().filter(b -> b.text().equals("n0")).findFirst().orElseThrow();
+        roll.click();
+        pump(() -> roll.text().equals("n1")); // the same button, changed
+        QLineEdit input = board.findChild(QLineEdit.class);
+        input.setText("Eva");
+        input.returnPressed.emit();
+        pump(() -> board.findChildren(QLabel.class).stream().anyMatch(l -> l.text().equals("typed Eva")));
+        input.setText("half typed");
+        registry.updateAll();
+        Thread.sleep(100);
+        QCoreApplication.processEvents();
+        assertEquals("half typed", board.findChild(QLineEdit.class).text());
+
+        // Moving A below B
+        board.setEditing(true);
+        QCoreApplication.processEvents();
+        List<QWidget> boxes = board.findChildren(QWidget.class, "TsjavaWidget");
+        assertEquals(2, boxes.size());
+        QWidget a = boxes.get(0).y() < boxes.get(1).y() ? boxes.get(0) : boxes.get(1);
+        QWidget b = a == boxes.get(0) ? boxes.get(1) : boxes.get(0);
+        drag(a.findChild(QWidget.class, "TsjavaWidgetCover"), 30, 10, 0, 200);
+        pump(() -> a.y() > b.y());
+        assertEquals(b.y() + b.height() + 4, a.y());
+
+        // Making A half as wide and B's right half free: they end up side by side
+        QWidget coverA = a.findChild(QWidget.class, "TsjavaWidgetCover");
+        drag(coverA, a.width() - 3, a.height() - 3, -a.width() / 2, 0);
+        pump(() -> a.width() < 170);
+        QWidget coverB = b.findChild(QWidget.class, "TsjavaWidgetCover");
+        drag(coverB, b.width() - 3, b.height() - 3, -b.width() / 2, 0);
+        pump(() -> b.width() < 170);
+        drag(coverA, 20, 10, 170, -200);
+        pump(() -> a.y() == b.y() && a.x() > b.x() + b.width());
+
+        // Remembered in the file
+        assertTrue(Files.readString(file).contains("m/a=3,0,3,0"), Files.readString(file));
+        registry.removeOwner("m");
+        pump(() -> board.findChildren(QWidget.class, "TsjavaWidget").stream().noneMatch(QWidget::isVisible));
+        board.detach();
+        parent.dispose();
+        Files.deleteIfExists(file);
+        assertTrue(LOG.isEmpty(), LOG.toString());
+    }
 }

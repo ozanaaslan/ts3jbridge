@@ -20,6 +20,8 @@ import dev.tsjava.api.event.client.ServerDisconnectedEvent;
 import dev.tsjava.api.event.client.TalkingChangedEvent;
 import dev.tsjava.api.module.ModuleContext;
 import dev.tsjava.api.ui.Ui;
+import dev.tsjava.api.widget.Element;
+import dev.tsjava.api.widget.Widget;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -307,6 +309,67 @@ public final class ScriptHost {
             throw new IllegalStateException("Connect to a server first");
         }
         return server;
+    }
+
+    // ---- widgets -----------------------------------------------------------------------------
+
+    public Widget widget(String id, String title, double every, Function f) {
+        return context.widgets().add(id, title, server -> (Element) engine.await(f, server)).updateEvery(every);
+    }
+
+    public Element text(String text, String style) {
+        return new Element.Text(text, Element.Style.valueOf(style));
+    }
+
+    public Element button(String text, Function f) {
+        return Element.button(text, () -> handle(f));
+    }
+
+    public Element image(String file, int height) {
+        return Element.image(context.dataFolder().resolve(file), height);
+    }
+
+    public Element list(String[] items, Function f) {
+        return Element.items(List.of(items), f == null ? null : index -> handle(f, items[index], index));
+    }
+
+    public Element slider(String label, double min, double max, double value, Function f) {
+        return Element.slider(label, min, max, value, v -> handle(f, v));
+    }
+
+    public Element check(String label, boolean on, Function f) {
+        return Element.check(label, on, v -> handle(f, v));
+    }
+
+    public Element input(String hint, Function f) {
+        return Element.input(hint, t -> handle(f, t));
+    }
+
+    public Element bar(String label, double value) {
+        return Element.bar(label, value);
+    }
+
+    public Element line() {
+        return Element.line();
+    }
+
+    public Element row(Element[] children) {
+        return Element.row(children);
+    }
+
+    public Element column(Element[] children) {
+        return Element.column(children);
+    }
+
+    /** Waits, because the widget is drawn again afterwards. */
+    private void handle(Function f, Object... args) {
+        try {
+            engine.post(f, args).get(15, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (ExecutionException | TimeoutException | java.util.concurrent.CancellationException e) {
+            context.logger().warn("Widget handler did not finish: {}", e.toString());
+        }
     }
 
     // ---- storage --------------------------------------------------------------------------------

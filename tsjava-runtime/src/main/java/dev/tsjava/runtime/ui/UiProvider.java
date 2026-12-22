@@ -9,6 +9,12 @@ public interface UiProvider {
     /** A {@link Ui} whose additions belong to {@code owner} (a module id, or "tsjava"). */
     Ui forOwner(String owner, Logger logger);
 
+    /** Draws these widgets in the info area. Without the Qt layer they stay invisible. */
+    default void showWidgets(dev.tsjava.runtime.widget.WidgetRegistry widgets) {}
+
+    /** Starts or ends moving widgets around with the mouse. */
+    default void editWidgets() {}
+
     /** Removes everything {@code owner} added. Any thread; does not wait. */
     void removeOwner(String owner);
 

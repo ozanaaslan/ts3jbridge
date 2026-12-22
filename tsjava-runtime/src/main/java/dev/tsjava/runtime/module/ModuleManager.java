@@ -60,6 +60,8 @@ public final class ModuleManager implements ModuleRegistry {
 
         dev.tsjava.api.audio.Audio audio(String id, dev.tsjava.api.event.EventBus events, Logger logger);
 
+        dev.tsjava.api.widget.Widgets widgets(String id, Logger logger);
+
         void removeOwner(String id);
 
         ClassLoader qtLoader();
@@ -584,7 +586,8 @@ public final class ModuleManager implements ModuleRegistry {
             Module module = (Module) mainClass.getDeclaredConstructor().newInstance();
             e.events = eventBus.view(id, moduleLogger);
             module.initialize(new ModuleContextImpl(e.descriptor, moduleLogger, e.events, teamSpeak, configDir, this, ui.forModule(id, moduleLogger),
-                    ui.hooks(id, moduleLogger), ui.audio(id, e.events, moduleLogger)));
+                    ui.hooks(id, moduleLogger), ui.audio(id, e.events, moduleLogger),
+                    ui.widgets(id, moduleLogger)));
             e.instance = module;
             runStep(e, Module::onLoad);
             e.state = ModuleState.LOADED;

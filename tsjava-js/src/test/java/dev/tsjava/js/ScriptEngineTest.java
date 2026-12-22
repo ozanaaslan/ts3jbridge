@@ -56,6 +56,7 @@ class ScriptEngineTest {
     private Function<Client, String> clientInfo;
     private EventInterceptor interceptor;
     private ScriptEngine engine;
+    private dev.tsjava.api.widget.WidgetContent shown;
 
     @AfterEach
     void stop() {
@@ -70,8 +71,10 @@ class ScriptEngineTest {
 
     private final Ts3Functions sdk = fake(Ts3Functions.class, (p, m, a) -> switch (m.getName()) {
         case "getCurrentServerConnectionHandlerID" -> 1L;
-        case "getClientVariableAsString", "getClientSelfVariableAsString" -> "Anna";
+        case "getClientVariableAsString", "getClientSelfVariableAsString", "getChannelVariableAsString" -> "Anna";
         case "getClientList" -> new int[] {7, 8};
+        case "getChannelClientList" -> new int[] {7, 8};
+        case "getChannelList" -> new long[] {1};
         case "getClientID" -> 7;
         case "requestSendPrivateTextMsg" -> {
             out.add("sent to " + a[2] + ": " + a[1]);
@@ -146,6 +149,11 @@ class ScriptEngineTest {
             case "hooks" -> hooks;
             case "audio" -> audio;
             case "ui" -> ui;
+            case "widgets" -> (dev.tsjava.api.widget.Widgets) (id, title, content) -> {
+                out.add("widget " + id);
+                shown = content;
+                return fake(dev.tsjava.api.widget.Widget.class, (q, n, b) -> n.getName().equals("updateEvery") ? q : null);
+            };
             case "descriptor" -> descriptor;
             case "logger" -> logger;
             case "dataFolder" -> data;
@@ -323,6 +331,38 @@ class ScriptEngineTest {
     }
 
     @Test
+    void widgetsAreDescribedInAFewLines() throws Exception {
+        run("let n = 0; widget('My Counter', w => [w.title(n), 'plain', false && 'no', w.row(w.button('+', () => n++), w.list(['a', 'b'], (t, i) => show(t, i)))]);");
+        assertEquals("widget my-counter", next());
+        var column = (dev.tsjava.api.widget.Element.Column) shown.show(null);
+        assertEquals(3, column.children().size());
+        var row = (dev.tsjava.api.widget.Element.Row) column.children().get(2);
+        ((dev.tsjava.api.widget.Element.Button) row.children().get(0)).onClick().run();
+        ((dev.tsjava.api.widget.Element.Items) row.children().get(1)).onClick().accept(1);
+        assertEquals("b 1", next());
+        column = (dev.tsjava.api.widget.Element.Column) shown.show(null);
+        assertEquals("1", ((dev.tsjava.api.widget.Element.Text) column.children().get(0)).text());
+    }
+
+    @Test
+    void aWidgetErrorNamesTheLine() throws Exception {
+        run("widget('W',\n w => w.nothing.x);");
+        next();
+        String message = assertThrows(ScriptException.class, () -> shown.show(null)).getMessage();
+        assertTrue(message.endsWith("(test.js, line 2)"), message);
+    }
+
+    @Test
+    void theWidgetExampleRuns() throws Exception {
+        run(Files.readString(Path.of("..", "examples", "js", "widgets.js")));
+        for (String w = next(); w != null; w = out.poll()) {
+            assertTrue(w.startsWith("widget "), w);
+            shown.show(null);
+            shown.show(Servers.of(sdk).get(1));
+        }
+    }
+
+    @Test
     void clientsCanBePlacedAround() throws Exception {
         run("space.circle(server.clients.filter(c => !c.isSelf), 2); space.place(me, 1, 2, 3); space.reset();");
         assertTrue(next().startsWith("circle [Client"));
@@ -338,5 +378,34 @@ class ScriptEngineTest {
         assertEquals("[b]test:[/b] You rolled 1 (1-1)", next());
         message("!count", true);
         assertEquals("[b]test:[/b] You used this command 1 times", next());
+    }
+
+    /** For {@link DocsTest}: starts a script, uses its commands, draws its widget, and returns what went wrong or null. */
+    String tryScript(String script) throws Exception {
+        data = Files.createTempDirectory("docs");
+        try {
+            run(script);
+            if (shown != null) {
+                shown.show(Servers.of(sdk).get(1));
+            }
+            var commands = java.util.regex.Pattern.compile("command\\(\"([^\"]+)\"").matcher(script);
+            while (commands.find()) {
+                message("!" + commands.group(1) + " 5 anna", true);
+                message("!" + commands.group(1), true);
+            }
+            Server server = Servers.of(sdk).get(1);
+            fire(new PokedEvent(server, server.client(9), "Ben", "hey"));
+            fire(new dev.tsjava.api.event.client.ClientJoinedEvent(server.client(9), server.channel(1)));
+            fire(new dev.tsjava.api.event.client.ClientLeftEvent(server, 9, "Ben", "uid", server.channel(1),
+                    dev.tsjava.api.event.client.ClientLeftEvent.Reason.LEFT, "", null));
+            CompletableFuture<Void> done = new CompletableFuture<>();
+            engine.post(() -> done.complete(null));
+            done.get(15, TimeUnit.SECONDS);
+            return out.stream().filter(l -> l.startsWith("ERROR")).findFirst().orElse(null);
+        } catch (ScriptException e) {
+            return e.getMessage();
+        } finally {
+            stop();
+        }
     }
 }

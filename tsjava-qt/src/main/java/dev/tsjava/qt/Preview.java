@@ -1,0 +1,335 @@
+package dev.tsjava.qt;
+
+import dev.tsjava.api.audio.Audio;
+import dev.tsjava.api.event.EventBus;
+import dev.tsjava.api.event.sdk.ClientMoveEvent;
+import dev.tsjava.api.event.sdk.TextMessageEvent;
+import dev.tsjava.api.hook.Hooks;
+import dev.tsjava.api.log.Logger;
+import dev.tsjava.api.module.ModuleState;
+import dev.tsjava.api.sdk.TextMessageTargetMode;
+import dev.tsjava.api.sdk.Visibility;
+import dev.tsjava.api.ui.Ui;
+import dev.tsjava.api.widget.Widgets;
+import dev.tsjava.runtime.audio.AudioRegistry;
+import dev.tsjava.runtime.event.ClientEvents;
+import dev.tsjava.runtime.event.EventBusImpl;
+import dev.tsjava.runtime.hook.HookRegistry;
+import dev.tsjava.runtime.log.RuntimeLog;
+import dev.tsjava.runtime.module.ModuleManager;
+import dev.tsjava.runtime.ui.SwingUiProvider;
+import dev.tsjava.runtime.ui.UiProvider;
+import dev.tsjava.runtime.widget.WidgetRegistry;
+import io.qt.core.QCoreApplication;
+import io.qt.core.Qt;
+import io.qt.widgets.QApplication;
+import io.qt.widgets.QLabel;
+import io.qt.widgets.QLineEdit;
+import io.qt.widgets.QListWidget;
+import io.qt.widgets.QMainWindow;
+import io.qt.widgets.QSplitter;
+import io.qt.widgets.QTabWidget;
+import io.qt.widgets.QTextBrowser;
+import io.qt.widgets.QVBoxLayout;
+import io.qt.widgets.QWidget;
+import java.io.File;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.Enumeration;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.jar.JarFile;
+import java.util.stream.Stream;
+import java.util.zip.ZipEntry;
+
+/**
+ * Shows modules in a small stand-in for the TeamSpeak window, without TeamSpeak running: an invented
+ * server, a chat line for commands, and the real widget area. Files are loaded again when they are
+ * saved. Uses the Qt libraries of the installed client.
+ *
+ * <pre>preview.cmd my-widget.js [more files] [--shot picture.png] [--edit]</pre>
+ */
+public final class Preview {
+
+    private final PreviewWorld world = new PreviewWorld(this::chat);
+    private final EventBusImpl bus = new EventBusImpl();
+    private final Map<Path, Long> files = new LinkedHashMap<>();
+    private QMainWindow window;
+    private QTextBrowser chatView;
+    private QListWidget tree;
+    private ModuleManager modules;
+    private UiProvider ui;
+
+    private Preview() {}
+
+    public static void main(String[] args) throws Exception {
+        List<Path> files = new ArrayList<>();
+        Path shot = null;
+        boolean edit = false;
+        for (int i = 0; i < args.length; i++) {
+            if (args[i].equals("--shot") && i + 1 < args.length) {
+                shot = Path.of(args[++i]).toAbsolutePath();
+            } else if (args[i].equals("--edit")) {
+                edit = true;
+            } else {
+                Path file = Path.of(args[i]).toAbsolutePath();
+                if (!Files.isRegularFile(file)) {
+                    System.err.println("No such file: " + file);
+                    System.exit(2);
+                }
+                files.add(file);
+            }
+        }
+        if (files.isEmpty()) {
+            System.err.println("Usage: preview <module.js or module.jar> [more modules]");
+            System.exit(2);
+        }
+        Path client = client();
+        if (client == null) {
+            System.err.println("The preview uses the Qt libraries of the TeamSpeak 3 client, which was not found. "
+                    + "Set its folder with -Dts3.client.dir=...");
+            System.exit(2);
+        }
+        startQt(client);
+        new Preview().run(files, shot, edit);
+        System.exit(0); // module threads may still run
+    }
+
+    static Path client() {
+        List<String> places = new ArrayList<>();
+        places.add(System.getProperty("ts3.client.dir"));
+        places.add(System.getenv("LOCALAPPDATA") + "\\Programs\\TeamSpeak 3 Client");
+        places.add(System.getenv("ProgramFiles") + "\\TeamSpeak 3 Client");
+        for (String p : places) {
+            if (p != null && File.separatorChar == '\\' && Files.exists(Path.of(p, "Qt5Core.dll"))) {
+                return Path.of(p);
+            }
+        }
+        return null;
+    }
+
+    private static Path home() {
+        return Path.of(System.getProperty("java.io.tmpdir"), "tsjava-preview");
+    }
+
+    private static void startQt(Path client) throws Exception {
+        Path natives = Files.createDirectories(home().resolve("natives"));
+        for (String entry : System.getProperty("java.class.path").split(File.pathSeparator)) {
+            if (entry.contains("qtjambi-native")) {
+                try (JarFile jar = new JarFile(entry)) {
+                    for (Enumeration<? extends ZipEntry> e = jar.entries(); e.hasMoreElements();) {
+                        ZipEntry item = e.nextElement();
+                        if (item.getName().endsWith(".dll")) {
+                            Path target = natives.resolve(Path.of(item.getName()).getFileName().toString());
+                            if (!Files.exists(target) || Files.size(target) != item.getSize()) {
+                                try (InputStream in = jar.getInputStream(item)) {
+                                    Files.copy(in, target, StandardCopyOption.REPLACE_EXISTING);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        System.setProperty("io.qt.library-path-override", client + File.pathSeparator + natives);
+        System.setProperty("io.qt.no-native-deployment", "true");
+        QCoreApplication.setLibraryPaths(List.of(client.toString()));
+        QApplication.initialize(new String[] {"tsjava-preview"});
+    }
+
+    private void run(List<Path> moduleFiles, Path shot, boolean edit) throws Exception {
+        buildWindow(shot != null);
+        Path base = home().resolve("run");
+        Path moduleDir = Files.createDirectories(base.resolve("modules"));
+        try (Stream<Path> old = Files.list(moduleDir)) {
+            for (Path p : old.toList()) {
+                Files.delete(p); // copies made by an earlier preview
+            }
+        }
+        copyScriptLayer(base);
+        RuntimeLog log = new RuntimeLog(Files.createDirectories(base.resolve("logs")), false);
+        Logger logger = log.logger("preview");
+        Path config = Files.createDirectories(base.resolve("config"));
+        EventBus events = bus.view("tsjava", logger);
+        ui = QtUiProvider.create(logger, new SwingUiProvider("preview"), Preview.class.getClassLoader());
+        HookRegistry hooks = new HookRegistry(world, events);
+        AudioRegistry audio = new AudioRegistry(world);
+        WidgetRegistry widgets = new WidgetRegistry(world, events, config.resolve("widgets.properties"), logger);
+        ClientEvents.install(world.servers(), events);
+        world.onMoved((client, from, to) -> {
+            showTree();
+            bus.post(new ClientMoveEvent(PreviewWorld.SERVER, client, from, to,
+                    from == 0 ? Visibility.ENTER_VISIBILITY.value() : to == 0 ? Visibility.LEAVE_VISIBILITY.value() : Visibility.RETAIN_VISIBILITY.value(), ""));
+        });
+        ui.showWidgets(widgets);
+        modules = new ModuleManager(moduleDir, config, log, bus, world, new ModuleManager.UiHooks() {
+            @Override
+            public Ui forModule(String id, Logger l) {
+                return ui.forOwner(id, l);
+            }
+
+            @Override
+            public Hooks hooks(String id, Logger l) {
+                return hooks.forOwner(id, l);
+            }
+
+            @Override
+            public Audio audio(String id, EventBus moduleEvents, Logger l) {
+                return audio.forOwner(id, moduleEvents, l);
+            }
+
+            @Override
+            public Widgets widgets(String id, Logger l) {
+                return widgets.forOwner(id, l);
+            }
+
+            @Override
+            public void removeOwner(String id) {
+                widgets.removeOwner(id);
+                audio.removeOwner(id);
+                hooks.removeOwner(id);
+                ui.removeOwner(id);
+            }
+
+            @Override
+            public ClassLoader qtLoader() {
+                return Preview.class.getClassLoader();
+            }
+        });
+        moduleFiles.forEach(f -> files.put(f, 0L));
+        Thread watcher = new Thread(this::watch, "preview-files");
+        watcher.setDaemon(true);
+        watcher.start();
+        if (edit) {
+            ui.editWidgets();
+        }
+        if (shot != null) {
+            QtThread.later(3000, window, () -> {
+                System.out.println(window.grab().save(shot.toString()) ? "Saved " + shot : "Could not save " + shot);
+                QApplication.quit();
+            });
+        }
+        QApplication.exec();
+        modules.disableAll();
+    }
+
+    private void buildWindow(boolean hidden) {
+        window = new QMainWindow();
+        window.setWindowTitle("TSJava preview");
+        if (hidden) {
+            window.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen);
+        }
+        window.menuBar().addMenu("Plugins");
+        window.menuBar().addMenu("Preview").addAction("Somebody joins / leaves").triggered.connect(Slots.run(world::visitor));
+
+        // The same object names and nesting as in the client, so that the real code finds its places.
+        QSplitter view = new QSplitter(Qt.Orientation.Horizontal);
+        tree = new QListWidget();
+        tree.setObjectName("ServerTreeView");
+        QWidget area = new QWidget();
+        QVBoxLayout areaLayout = new QVBoxLayout(area);
+        areaLayout.setContentsMargins(0, 0, 0, 0);
+        QTextBrowser info = new QTextBrowser();
+        info.setObjectName("InfoFrame");
+        info.setHtml("<b>Preview server</b><br>TeamSpeak shows avatars and details here.");
+        areaLayout.addWidget(info);
+        view.addWidget(tree);
+        view.addWidget(area);
+        view.setSizes(List.of(420, 320));
+        QTabWidget tabs = new QTabWidget();
+        tabs.setObjectName("ServerViewManager");
+        tabs.addTab(view, "Preview server");
+
+        QWidget chat = new QWidget();
+        QVBoxLayout chatLayout = new QVBoxLayout(chat);
+        chatLayout.setContentsMargins(0, 0, 0, 0);
+        chatView = new QTextBrowser();
+        QLineEdit line = new QLineEdit();
+        line.setPlaceholderText("Try a chat command, e.g. !dice");
+        line.returnPressed.connect(Slots.run(() -> {
+            String text = line.text();
+            line.clear();
+            if (!text.isBlank()) {
+                say(text);
+            }
+        }));
+        chatLayout.addWidget(chatView);
+        chatLayout.addWidget(line);
+        QSplitter main = new QSplitter(Qt.Orientation.Vertical);
+        main.addWidget(tabs);
+        main.addWidget(chat);
+        main.setSizes(List.of(460, 140));
+        window.setCentralWidget(main);
+        window.statusBar().addWidget(new QLabel("Saved files are loaded again by themselves"));
+        window.resize(760, 640);
+        showTree();
+        window.show();
+    }
+
+    private void say(String text) {
+        chat("[b]You:[/b] " + text);
+        bus.post(new TextMessageEvent(PreviewWorld.SERVER, TextMessageTargetMode.CHANNEL.value(), 0, PreviewWorld.ME,
+                world.name(PreviewWorld.ME), "preview-1=", text, 0));
+    }
+
+    private void showTree() {
+        QtThread.post(tree, () -> {
+            tree.clear();
+            world.tree().forEach(tree::addItem);
+        });
+    }
+
+    /** Any thread. BBCode as far as the client's chat is commonly used. */
+    private void chat(String message) {
+        String html = message.replace("&", "&amp;").replace("<", "&lt;").replace("\n", "<br>")
+                .replaceAll("(?i)(?<!\\\\)\\[(/?[biu])\\]", "<$1>")
+                .replaceAll("(?i)(?<!\\\\)\\[color=([#\\w]+)\\]", "<font color=\"$1\">")
+                .replaceAll("(?i)(?<!\\\\)\\[/color\\]", "</font>")
+                .replace("\\[", "[");
+        QtThread.post(chatView, () -> chatView.append(html));
+    }
+
+    /** Loads the files, and again whenever they change. */
+    private void watch() {
+        while (true) {
+            files.forEach((file, loaded) -> {
+                try {
+                    long changed = Files.getLastModifiedTime(file).toMillis();
+                    if (changed != loaded) {
+                        files.put(file, changed);
+                        String id = modules.install(file);
+                        modules.find(id).filter(m -> m.state() == ModuleState.FAILED).ifPresent(m -> problem(file, m.failure().orElse("failed")));
+                    }
+                } catch (Exception e) {
+                    problem(file, e.getMessage());
+                }
+            });
+            try {
+                Thread.sleep(400);
+            } catch (InterruptedException e) {
+                return;
+            }
+        }
+    }
+
+    private void problem(Path file, String text) {
+        System.err.println(file.getFileName() + ": " + text);
+        chat("[color=red][b]" + file.getFileName() + ":[/b] " + text.replace("[", "\\[") + "[/color]");
+    }
+
+    /** Scripts are loaded from {@code lib/js} next to the modules folder. */
+    private static void copyScriptLayer(Path base) throws Exception {
+        Path to = Files.createDirectories(base.resolve("lib").resolve("js"));
+        for (String entry : System.getProperty("java.class.path").split(File.pathSeparator)) {
+            Path jar = Path.of(entry);
+            String name = String.valueOf(jar.getFileName());
+            if (name.equals("tsjava-js.jar") || name.equals("rhino.jar")) {
+                Files.copy(jar, to.resolve(name), StandardCopyOption.REPLACE_EXISTING);
+            }
+        }
+    }
+}
