@@ -117,6 +117,9 @@ public final class QtUiProvider implements UiProvider {
             return;
         }
         uiThread = Thread.currentThread();
+        // QtJambi resolves Java classes for native events (QMouseEvent, QHideEvent, QString...) through the
+        // calling thread's context class loader; the client's main thread would otherwise use the system one.
+        uiThread.setContextClassLoader(qtJambiLoader);
         QMainWindow found = null;
         for (QWidget w : QApplication.topLevelWidgets()) {
             if (w instanceof QMainWindow mw && w.isVisible() && (found == null || "MainWindow".equals(w.metaObject().className()))) {
@@ -229,6 +232,18 @@ public final class QtUiProvider implements UiProvider {
                 }
             }, Qt.ConnectionType.QueuedConnection);
         }
+    }
+
+    boolean ready() {
+        return state == State.READY;
+    }
+
+    QCoreApplication application() {
+        return app;
+    }
+
+    QMainWindow main() {
+        return mainWindow;
     }
 
     boolean failed() {

@@ -88,6 +88,35 @@ public final class MyModule extends Module {
 }
 ```
 
+### Servers, channels and clients
+
+`teamSpeak().servers()` gives you objects instead of IDs and flags. They are light handles that
+always read the current value:
+
+```java
+Server server = teamSpeak().servers().current().orElseThrow();
+Client me = server.self();
+logger().info("{} is in {}", me.nickname(), String.join(" / ", me.channel().path()));
+server.channelAt("Gaming", "Room 1").ifPresent(Channel::join);
+server.findClients("alice").forEach(c -> c.sendMessage("Hi!"));
+```
+
+The events in `dev.tsjava.api.event.client` carry these objects: `ServerConnectedEvent`,
+`ServerDisconnectedEvent`, `ClientJoinedEvent`, `ClientLeftEvent` (left, timed out, kicked or
+banned), `ClientMovedEvent`, `MessageReceivedEvent`, `PokedEvent` and `TalkingChangedEvent`.
+
+```java
+@Subscribe
+public void onMessage(MessageReceivedEvent e) {
+    if (!e.isOwn() && e.kind() == MessageReceivedEvent.Kind.PRIVATE && e.text().equals("!ping")) {
+        e.reply("pong");
+    }
+}
+```
+
+You only see clients in channels you are subscribed to. To hide a message or poke, cancel the raw
+`TextMessageEvent` or `ClientPokeEvent`; the friendly event is still posted.
+
 ### Events and SDK calls
 
 Every TeamSpeak callback is an event in `dev.tsjava.api.event.sdk` (`ClientMoveEvent`,
@@ -131,6 +160,18 @@ dock.onClosed(() -> logger().info("closed by the user"));
 Swing content follows TeamSpeak's colours and font, including dark skins and Windows high
 contrast, and restyles live when the skin changes (`-Dtsjava.laf` in `jvm.options` overrides this).
 The module manager is under **Plugins → TSJava Module Bridge → Module Manager…**.
+
+`ui().objects()` reaches the client's own Qt objects by class name: listen to their signals, read
+properties, call their slots. This covers things the plugin SDK does not report:
+
+```java
+ui().objects().onSignal(KnownObjects.SERVER_VIEW_MANAGER, KnownObjects.SERVER_STATUS_CHANGED,
+        e -> logger().info("Server {} has status {}", e.longArg(0), e.intArg(1)));
+```
+
+To find out what exists, open the module manager's **Client objects** tab, select an object, click
+**Watch signals** and do something in TeamSpeak; **Copy Java** gives you the matching code. These
+objects are internals of the client and can change with a TeamSpeak update.
 
 `withQt(main -> ...)` gives you direct QtJambi access on the UI thread, for anything the API does not
 cover (`describe()` prints the widget tree). Inside TeamSpeak, QtJambi has two traps:

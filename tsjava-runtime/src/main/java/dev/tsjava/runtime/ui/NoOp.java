@@ -2,6 +2,14 @@ package dev.tsjava.runtime.ui;
 
 import dev.tsjava.api.event.Subscription;
 import dev.tsjava.api.ui.ClientAction;
+import dev.tsjava.api.ui.ClassInfo;
+import dev.tsjava.api.ui.ClientObject;
+import dev.tsjava.api.ui.ClientObjects;
+import dev.tsjava.api.ui.ObjectNode;
+import dev.tsjava.api.ui.SignalHandler;
+import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 import dev.tsjava.api.ui.MenuRef;
 import dev.tsjava.api.ui.Panel;
 import dev.tsjava.api.ui.UiAction;
@@ -10,6 +18,48 @@ import dev.tsjava.api.ui.UiAction;
 public final class NoOp {
 
     private NoOp() {}
+
+    /** No client objects: lookups find nothing, handles complete exceptionally. */
+    public static final ClientObjects OBJECTS = new ClientObjects() {
+        private <T> CompletableFuture<T> unavailable() {
+            return CompletableFuture.failedFuture(new IllegalStateException("The TeamSpeak UI is not available"));
+        }
+
+        @Override
+        public CompletableFuture<List<ClientObject>> ofClass(String className) {
+            return CompletableFuture.completedFuture(List.of());
+        }
+
+        @Override
+        public CompletableFuture<List<ClientObject>> named(String objectName) {
+            return CompletableFuture.completedFuture(List.of());
+        }
+
+        @Override
+        public CompletableFuture<ClientObject> application() {
+            return unavailable();
+        }
+
+        @Override
+        public CompletableFuture<ClientObject> mainWindow() {
+            return unavailable();
+        }
+
+        @Override
+        public CompletableFuture<ObjectNode> tree() {
+            return unavailable();
+        }
+
+        @Override
+        public Subscription onSignal(String className, String signal, SignalHandler handler) {
+            return () -> {};
+        }
+
+        @Override
+        public CompletableFuture<Optional<ClassInfo>> describeClass(String className) {
+            return CompletableFuture.completedFuture(Optional.empty());
+        }
+    };
 
     public static final UiAction ACTION = new UiAction() {
         @Override

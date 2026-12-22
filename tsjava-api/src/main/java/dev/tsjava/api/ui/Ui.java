@@ -57,6 +57,12 @@ public interface Ui {
     /** A built-in client action by menu path, e.g. {@code clientAction("Connections", "Disconnect from Current")}. */
     ClientAction clientAction(String... menuPath);
 
+    /**
+     * The client's live objects: signals, slots and properties by name, beyond the plugin SDK.
+     * Without the Qt layer every lookup finds nothing.
+     */
+    ClientObjects objects();
+
     /** Runs code with direct QtJambi access on TeamSpeak's UI thread (for anything this API does not cover). */
     void withQt(QtCallback callback);
 

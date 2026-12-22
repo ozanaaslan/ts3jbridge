@@ -27,6 +27,11 @@ public interface TeamSpeak {
      */
     dev.tsjava.api.sdk.Ts3Functions sdk();
 
+    /** Server tabs, channels and clients as objects; the friendly layer over {@link #sdk()}. */
+    default dev.tsjava.api.client.Servers servers() {
+        return dev.tsjava.api.client.Servers.of(sdk());
+    }
+
     /** Where {@link #printToTab} writes to. */
     enum MessageTarget {
         SERVER,

@@ -60,13 +60,33 @@ public final class ManagerPanel extends JPanel {
     private final JButton removeButton = new JButton("Remove…");
     private int busy;
 
+    private volatile long paintRequestedAt; // nanoTime of an open request whose first paint is to be logged
+    private volatile dev.tsjava.api.log.Logger paintLogger;
+
+    /** Logs how long after {@code requestedAt} (nanoTime) the next paint happens, i.e. when the window shows up. */
+    public void measureNextPaint(long requestedAt, dev.tsjava.api.log.Logger logger) {
+        paintLogger = logger;
+        paintRequestedAt = requestedAt;
+    }
+
+    @Override
+    public void paint(java.awt.Graphics g) {
+        super.paint(g);
+        long requested = paintRequestedAt;
+        if (requested != 0) {
+            paintRequestedAt = 0;
+            paintLogger.info("Module manager painted {} ms after it was requested", (System.nanoTime() - requested) / 1_000_000);
+        }
+    }
+
     public ManagerPanel(TsJavaRuntime runtime) {
         super(new BorderLayout(0, 0));
         this.runtime = runtime;
         this.modules = runtime.modules();
-        setPreferredSize(new Dimension(860, 540));
+        setPreferredSize(new Dimension(960, 620));
 
-        add(toolBar(), BorderLayout.NORTH);
+        JPanel modulesPage = new JPanel(new BorderLayout(0, 0));
+        modulesPage.add(toolBar(), BorderLayout.NORTH);
 
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         table.setRowHeight(table.getRowHeight() + 6);
@@ -105,10 +125,22 @@ public final class ManagerPanel extends JPanel {
         JSplitPane split = new JSplitPane(JSplitPane.VERTICAL_SPLIT, new JScrollPane(table), tabs);
         split.setResizeWeight(0.5);
         split.setBorder(null);
-        add(split, BorderLayout.CENTER);
+        modulesPage.add(split, BorderLayout.CENTER);
 
         status.setBorder(BorderFactory.createEmptyBorder(3, 8, 3, 8));
-        add(status, BorderLayout.SOUTH);
+        modulesPage.add(status, BorderLayout.SOUTH);
+
+        ObjectExplorer explorer = new ObjectExplorer(runtime.runtimeUi().objects());
+        JTabbedPane pages = new JTabbedPane();
+        pages.addTab("Modules", modulesPage);
+        pages.addTab("Client objects", explorer);
+        pages.setToolTipTextAt(1, "The client's live objects: signals, slots and properties modules can use");
+        pages.addChangeListener(e -> {
+            if (pages.getSelectedComponent() == explorer) {
+                explorer.shown();
+            }
+        });
+        add(pages, BorderLayout.CENTER);
 
         setTransferHandler(new JarDropHandler());
         table.setTransferHandler(getTransferHandler());

@@ -2,6 +2,15 @@ package dev.tsjava.example;
 
 import dev.tsjava.api.TeamSpeak;
 import dev.tsjava.api.event.Subscribe;
+import dev.tsjava.api.client.Channel;
+import dev.tsjava.api.client.Client;
+import dev.tsjava.api.client.Server;
+import dev.tsjava.api.event.client.ClientJoinedEvent;
+import dev.tsjava.api.event.client.ClientLeftEvent;
+import dev.tsjava.api.event.client.ClientMovedEvent;
+import dev.tsjava.api.event.client.MessageReceivedEvent;
+import dev.tsjava.api.event.client.PokedEvent;
+import dev.tsjava.api.event.client.ServerConnectedEvent;
 import dev.tsjava.api.event.sdk.ConnectStatusChangeEvent;
 import dev.tsjava.api.event.sdk.CurrentServerConnectionChangedEvent;
 import dev.tsjava.api.event.sdk.TextMessageEvent;
@@ -12,6 +21,7 @@ import dev.tsjava.api.sdk.TeamSpeakException;
 import dev.tsjava.api.sdk.Ts3Functions;
 import dev.tsjava.api.sdk.VirtualServerProperties;
 import dev.tsjava.api.ui.DockArea;
+import dev.tsjava.api.ui.KnownObjects;
 import dev.tsjava.api.ui.Panel;
 import dev.tsjava.api.ui.Placement;
 import dev.tsjava.api.ui.Section;
@@ -55,6 +65,17 @@ public final class ExampleModule extends Module {
         ui().embed(Section.CHANNEL_TREE, Placement.AFTER, () -> new JLabel(" Java under the channel tree (one per server tab) "));
         ui().clientAction("Connections", "Disconnect from Current").onTriggered(() -> note("You clicked Disconnect"));
         ui().whenReady(() -> logger().info("TeamSpeak UI ready, Qt layer available: {}", ui().isAvailable()));
+
+        // 4) Client internals beyond the plugin SDK: signals, slots and properties by name
+        ui().objects().onSignal(KnownObjects.SERVER_VIEW_MANAGER, KnownObjects.CURRENT_SERVER_VIEW_CHANGED,
+                e -> note("Server tab switched (client signal): " + e.arg(0)));
+        ui().objects().onSignal(KnownObjects.SERVER_VIEW_MANAGER, KnownObjects.SERVER_STATUS_CHANGED,
+                e -> note("Server #" + e.arg(0) + " status " + e.arg(1) + " (client signal)"));
+        ui().objects().onSignal(KnownObjects.MAIN_WINDOW, KnownObjects.SERVER_LOG_MESSAGE,
+                e -> logger().info("Server log: {}", e.arguments()));
+        ui().whenReady(() -> ui().objects().mainWindow()
+                .thenCompose(main -> main.property("windowTitle"))
+                .thenAccept(title -> logger().info("Main window title (property read): {}", title)));
     }
 
     @Subscribe
@@ -78,6 +99,59 @@ public final class ExampleModule extends Module {
     }
 
     /** Cancellable event: messages containing "!hide" never show up in the client. */
+    // --- the friendly object layer -----------------------------------------------------------
+
+    @Subscribe
+    public void onConnected(ServerConnectedEvent e) {
+        Server server = e.server();
+        Client me = server.self();
+        logger().info("[objects] Connected to \"{}\" as {} in \"{}\"; {} channels, {} clients visible",
+                server.name(), me.nickname(), String.join(" / ", me.channel().path()), server.channels().size(), server.clients().size());
+        show("You are " + me.nickname() + " in " + me.channel().name() + ". Try writing !ping in the channel chat.");
+        for (Channel top : server.rootChannels()) {
+            logger().info("[objects]   {} ({} clients{})", top.name(), top.clients().size(), top.children().isEmpty() ? "" : ", " + top.children().size() + " sub-channels");
+        }
+    }
+
+    @Subscribe
+    public void onJoined(ClientJoinedEvent e) {
+        note(e.client().nickname() + " joined (" + e.channel().name() + ")");
+        logger().info("[objects] {} joined into {}", e.client().nickname(), e.channel().name());
+    }
+
+    @Subscribe
+    public void onLeft(ClientLeftEvent e) {
+        logger().info("[objects] {} left ({}{})", e.nickname(), e.reason(), e.message().isEmpty() ? "" : ": " + e.message());
+    }
+
+    @Subscribe
+    public void onMoved(ClientMovedEvent e) {
+        logger().info("[objects] {} moved {} -> {}{}", e.isSelf() ? "You" : e.client().nickname(), e.from().name(), e.to().name(),
+                e.by() == null ? "" : (e.wasKicked() ? " (kicked by " : " (by ") + e.by().nickname() + ")");
+        if (e.isSelf()) {
+            show("You moved from " + e.from().name() + " to " + e.to().name() + " (" + e.to().clients().size() + " clients there).");
+        }
+    }
+
+    @Subscribe
+    public void onMessage(MessageReceivedEvent e) {
+        logger().info("[objects] {} message from {}{}: {}", e.kind(), e.fromName(), e.isOwn() ? " (you)" : "", e.text());
+        if (!e.text().trim().equalsIgnoreCase("!ping")) {
+            return;
+        }
+        if (e.isOwn()) {
+            show("pong"); // only on your screen, nothing is sent
+        } else if (e.kind() == MessageReceivedEvent.Kind.PRIVATE) {
+            e.reply("pong from TSJava");
+        }
+    }
+
+    @Subscribe
+    public void onPoked(PokedEvent e) {
+        logger().info("[objects] {} poked you: {}", e.fromName(), e.message());
+        show(e.fromName() + " poked you: " + e.message());
+    }
+
     @Subscribe
     public void onTextMessage(TextMessageEvent event) {
         if (event.message().contains("!hide")) {
@@ -127,6 +201,12 @@ public final class ExampleModule extends Module {
     }
 
     /** Adds a line to the dock's event list (any thread). */
+    /** Prints a line into the current chat tab, visible only to you. */
+    private void show(String text) {
+        // Names and messages come from other people: keep their BBCode from being rendered.
+        teamSpeak().printToCurrentTab("[color=green][b]Example:[/b][/color] " + text.replace("[", "\\["));
+    }
+
     private void note(String text) {
         String line = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss")) + "  " + text + "\n";
         SwingUtilities.invokeLater(() -> eventLog.append(line));

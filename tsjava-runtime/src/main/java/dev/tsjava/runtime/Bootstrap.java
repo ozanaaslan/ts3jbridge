@@ -12,9 +12,21 @@ public final class Bootstrap {
 
     private Bootstrap() {}
 
+    /**
+     * Before any AWT class loads: Swing inside the client draws without Direct3D. With D3D on, the
+     * Windows look reads its cached skins back from the graphics card pixel by pixel, which kept
+     * the module manager grey for half a minute. A {@code -Dsun.java2d.d3d=...} in jvm.options wins.
+     */
+    static void configureJava2d() {
+        if (System.getProperty("sun.java2d.d3d") == null) {
+            System.setProperty("sun.java2d.d3d", "false");
+        }
+    }
+
     /** @return true if the runtime started; on false the native side reports the error. */
     public static boolean start(String baseDir, String platform, String nativeVersion) {
         try {
+            configureJava2d();
             TsJavaRuntime rt = new TsJavaRuntime(Path.of(baseDir), platform, nativeVersion);
             runtime = rt;
             rt.start();

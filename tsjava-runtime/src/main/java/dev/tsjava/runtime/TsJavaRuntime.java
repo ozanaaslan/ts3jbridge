@@ -47,6 +47,8 @@ public final class TsJavaRuntime {
         return t;
     });
     private volatile Panel managerWindow;
+    private static final String MANAGER_TITLE = "TSJava Module Manager";
+    private volatile ManagerPanel managerPanel;
 
     /** Menu item IDs of ts3plugin_initMenus (native/src/plugin.cpp). */
     private static final int MENU_MODULE_MANAGER = 1;
@@ -87,6 +89,7 @@ public final class TsJavaRuntime {
         });
         this.commands = new CommandDispatcher(this);
         eventBus.addChangeListener(() -> NativeCallbacks.updateGates(eventBus));
+        dev.tsjava.runtime.event.ClientEvents.install(teamSpeak.servers(), eventBus.view("tsjava", logger));
     }
 
     void start() {
@@ -99,6 +102,21 @@ public final class TsJavaRuntime {
         dev.tsjava.runtime.ui.SwingTheme.init(logger); // system look now, TeamSpeak's colours once the Qt layer reads them
         eventBus.view("tsjava", logger).subscribe(MenuItemEvent.class, this::onPluginMenu);
         modules.loadAndEnableAll();
+        runtimeUi.whenReady(() -> logger.info("TeamSpeak UI ready {} ms after the runtime started",
+                java.time.Duration.between(startedAt, Instant.now()).toMillis()));
+    }
+
+    /** EDT: builds the manager content; {@code requestedAt} (nanoTime, 0 = prepared in advance) is for timing. */
+    private ManagerPanel createManagerPanel(long requestedAt) {
+        long t0 = System.nanoTime();
+        ManagerPanel panel = new ManagerPanel(this);
+        managerPanel = panel;
+        logger.info("Module manager content built in {} ms{}", (System.nanoTime() - t0) / 1_000_000,
+                requestedAt == 0 ? " (prepared in advance)" : "");
+        if (requestedAt != 0) {
+            panel.measureNextPaint(requestedAt, logger);
+        }
+        return panel;
     }
 
     void shutdown() {
@@ -135,10 +153,15 @@ public final class TsJavaRuntime {
 
     /** Opens (or brings to front) the module manager window. Any thread. */
     public synchronized void openManager() {
+        long requestedAt = System.nanoTime();
         Panel window = managerWindow;
         if (window == null) {
-            managerWindow = runtimeUi.window("TSJava Module Manager", 860, 540, () -> new ManagerPanel(this));
+            managerWindow = runtimeUi.window(MANAGER_TITLE, 960, 620, () -> createManagerPanel(requestedAt));
         } else {
+            ManagerPanel panel = managerPanel;
+            if (panel != null) {
+                panel.measureNextPaint(requestedAt, logger);
+            }
             window.show();
         }
     }
@@ -200,6 +223,11 @@ public final class TsJavaRuntime {
 
     public Instant startedAt() {
         return startedAt;
+    }
+
+    /** The runtime's own {@link Ui} (owner "tsjava"). */
+    public Ui runtimeUi() {
+        return runtimeUi;
     }
 
     public Logger logger() {

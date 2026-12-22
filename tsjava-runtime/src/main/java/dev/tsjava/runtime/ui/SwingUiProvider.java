@@ -139,6 +139,11 @@ public final class SwingUiProvider implements UiProvider {
         }
 
         @Override
+        public dev.tsjava.api.ui.ClientObjects objects() {
+            return NoOp.OBJECTS;
+        }
+
+        @Override
         public void withQt(QtCallback callback) {
             warnOnce(owner, logger, "Qt access");
         }

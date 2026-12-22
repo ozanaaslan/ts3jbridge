@@ -44,6 +44,7 @@ final class QtUi implements Ui {
 
     private final QtUiProvider provider;
     private final Owner owner;
+    private volatile QtObjects objects;
 
     QtUi(QtUiProvider provider, Owner owner) {
         this.provider = provider;
@@ -215,6 +216,20 @@ final class QtUi implements Ui {
                 return a;
             }
         };
+    }
+
+    @Override
+    public dev.tsjava.api.ui.ClientObjects objects() {
+        QtObjects o = objects;
+        if (o == null) {
+            synchronized (this) {
+                if (objects == null) {
+                    objects = new QtObjects(provider, owner);
+                }
+                o = objects;
+            }
+        }
+        return o;
     }
 
     @Override
