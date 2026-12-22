@@ -5,6 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.tsjava.api.TeamSpeak;
+import dev.tsjava.api.audio.Audio;
+import dev.tsjava.api.audio.Sound;
+import dev.tsjava.api.audio.Space;
 import dev.tsjava.api.client.Client;
 import dev.tsjava.api.client.Server;
 import dev.tsjava.api.client.Servers;
@@ -113,6 +116,17 @@ class ScriptEngineTest {
             }
             return CompletableFuture.completedFuture(List.of("one", "two"));
         });
+        Space space = fake(Space.class, (p, m, a) -> {
+            out.add(m.getName() + (a == null ? "" : " " + a[0]));
+            return null;
+        });
+        Audio audio = fake(Audio.class, (p, m, a) -> {
+            if (m.getName().equals("space")) {
+                return space;
+            }
+            out.add(m.getName());
+            return m.getReturnType() == Subscription.class ? (Subscription) () -> out.add("effect ended") : fake(Sound.class, (q, n, b) -> null);
+        });
         Ui ui = fake(Ui.class, (p, m, a) -> objects);
         ModuleDescriptor descriptor = fake(ModuleDescriptor.class, (p, m, a) -> "test");
         Logger logger = new Logger() {
@@ -130,6 +144,7 @@ class ScriptEngineTest {
             case "teamSpeak" -> ts;
             case "events" -> bus;
             case "hooks" -> hooks;
+            case "audio" -> audio;
             case "ui" -> ui;
             case "descriptor" -> descriptor;
             case "logger" -> logger;
@@ -288,6 +303,31 @@ class ScriptEngineTest {
         next();
         message("!guard", true);
         assertEquals("intercept ended", next());
+    }
+
+    @Test
+    void theVoiceExampleRuns() throws Exception {
+        run(Files.readString(Path.of("..", "examples", "js", "voice-fun.js")));
+        message("!voice pitch -4", true);
+        assertEquals("microphone", next());
+        assertEquals("[b]test:[/b] Others now hear you with \"pitch\"", next());
+        message("!voice nope", true);
+        assertEquals("effect ended", next());
+        assertTrue(next().contains("Unknown effect 'nope'"));
+        next(); // the chat line
+        message("!others", true);
+        assertEquals("voices", next());
+        next();
+        message("!beep", true);
+        assertEquals("speak", next());
+    }
+
+    @Test
+    void clientsCanBePlacedAround() throws Exception {
+        run("space.circle(server.clients.filter(c => !c.isSelf), 2); space.place(me, 1, 2, 3); space.reset();");
+        assertTrue(next().startsWith("circle [Client"));
+        assertTrue(next().startsWith("place Client"));
+        assertEquals("reset", next());
     }
 
     @Test

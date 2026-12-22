@@ -147,7 +147,9 @@
                                 <copy todir="${data.dir}">
                                     <fileset dir="${project.build.directory}/jars"/>
                                 </copy>
-                                <copy file="${project.basedir}/../examples/js/js-example.js" todir="${data.dir}/modules"/>
+                                <copy todir="${data.dir}/modules">
+                                    <fileset dir="${project.basedir}/../examples/js" includes="*.js"/>
+                                </copy>
                                 <copy file="${project.basedir}/../packaging/jvm.options" todir="${data.dir}"/>
                                 <copy file="${project.basedir}/../packaging/package.ini" todir="${stage.dir}">
                                     <filterset>

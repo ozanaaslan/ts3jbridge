@@ -44,6 +44,7 @@ public final class TsJavaRuntime {
     private final UiProvider ui;
     private final Ui runtimeUi;
     private final HookRegistry hooks;
+    private final dev.tsjava.runtime.audio.AudioRegistry audio;
     private final ClientSurvey survey;
     private final ExecutorService moduleOps = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "tsjava-modules");
@@ -76,6 +77,7 @@ public final class TsJavaRuntime {
         this.ui = QtLayer.load(this.baseDir, logger);
         this.runtimeUi = ui.forOwner("tsjava", logger);
         this.hooks = new HookRegistry(teamSpeak, eventBus.view("tsjava", logger));
+        this.audio = new dev.tsjava.runtime.audio.AudioRegistry(teamSpeak);
         this.survey = new ClientSurvey(runtimeUi.objects(), logsDir.resolve("client-survey.txt"), logger);
         this.modules = new ModuleManager(modulesDir, configDir, log, eventBus, teamSpeak, new ModuleManager.UiHooks() {
             @Override
@@ -89,7 +91,13 @@ public final class TsJavaRuntime {
             }
 
             @Override
+            public dev.tsjava.api.audio.Audio audio(String id, dev.tsjava.api.event.EventBus events, Logger moduleLogger) {
+                return audio.forOwner(id, events, moduleLogger);
+            }
+
+            @Override
             public void removeOwner(String id) {
+                audio.removeOwner(id);
                 hooks.removeOwner(id);
                 ui.removeOwner(id);
             }

@@ -1,6 +1,11 @@
 package dev.tsjava.js;
 
 import dev.tsjava.api.TeamSpeak;
+import dev.tsjava.api.audio.AudioClip;
+import dev.tsjava.api.audio.Effects;
+import dev.tsjava.api.audio.LocalSound;
+import dev.tsjava.api.audio.Sound;
+import dev.tsjava.api.client.Client;
 import dev.tsjava.api.client.Server;
 import dev.tsjava.api.event.Event;
 import dev.tsjava.api.event.HighFrequencyEvent;
@@ -238,6 +243,70 @@ public final class ScriptHost {
 
     public Subscription change(String className, String property, Object value) {
         return context.ui().objects().change(className, property, value);
+    }
+
+    // ---- sound -------------------------------------------------------------------------------
+    // Scripts are too slow for the audio threads, so they pick ready-made effects by name.
+
+    public Subscription microphone(String effect, Double amount) {
+        return context.audio().microphone(Effects.named(effect, amount));
+    }
+
+    public Subscription voice(Client client, String effect, Double amount) {
+        return context.audio().voice(client, Effects.named(effect, amount));
+    }
+
+    public Subscription voices(String effect, Double amount) {
+        Effects.named(effect, amount); // report a wrong name now, not on the audio thread
+        return context.audio().voices(() -> Effects.named(effect, amount));
+    }
+
+    public Subscription output(String effect, Double amount) {
+        return context.audio().output(Effects.named(effect, amount));
+    }
+
+    public LocalSound play(String file, boolean loop) {
+        return context.audio().play(server(), context.dataFolder().resolve(file), loop);
+    }
+
+    public Sound speak(String file) throws IOException {
+        return context.audio().speak(server(), AudioClip.load(context.dataFolder().resolve(file)));
+    }
+
+    public Sound speakTone(double hertz, double seconds) {
+        return context.audio().speak(server(), AudioClip.tone(hertz, seconds));
+    }
+
+    public void place(Client client, double x, double y, double z) {
+        context.audio().space(client.server()).place(client, x, y, z);
+    }
+
+    public void circle(Client[] clients, double radius) {
+        context.audio().space(server()).circle(List.of(clients), radius);
+    }
+
+    public void listenAt(double x, double y, double z) {
+        context.audio().space(server()).listenAt(x, y, z);
+    }
+
+    public void look(double x, double z) {
+        context.audio().space(server()).look(x, z);
+    }
+
+    public void range(double distance) {
+        context.audio().space(server()).volumeByDistance(d -> 1 - d / distance);
+    }
+
+    public void resetSpace() {
+        context.audio().space(server()).reset();
+    }
+
+    private Server server() {
+        Server server = currentServer();
+        if (server == null) {
+            throw new IllegalStateException("Connect to a server first");
+        }
+        return server;
     }
 
     // ---- storage --------------------------------------------------------------------------------

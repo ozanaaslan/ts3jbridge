@@ -9,6 +9,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <thread>
+#include <chrono>
 
 #include "ts3.hpp"
 
@@ -200,6 +202,30 @@ bool runSession(const char* path, int round) {
     bool intact = true;
     for (int i = 0; i < 960 * 2; ++i) intact = intact && samples[i] == static_cast<short>(i);
     check(intact, "opt-in voice callback without subscribers leaves audio untouched");
+
+    // Microphone effect, chosen in the chat and applied by a JavaScript module.
+    auto captured = reinterpret_cast<void (*)(uint64, short*, int, int, int*)>(sym(lib, "ts3plugin_onEditCapturedVoiceDataEvent"));
+    check(captured != nullptr, "captured voice export present");
+    // Feeds microphone blocks until the first sample comes back as expected (the script answers on its own thread).
+    auto microphone = [&](short expected, int before, int after) {
+        for (int i = 0; i < 300; ++i) {
+            short mic[480];
+            for (short& s : mic) s = 1000;
+            int edited = before;
+            captured(1, mic, 480, 1, &edited);
+            if (mic[0] == expected && mic[479] == expected && edited == after) return true;
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+        return false;
+    };
+    check(microphone(1000, 2, 2), "microphone untouched without an effect");
+    textMessage(1, 2, 0, 7, "Tester", "uid", "!voice volume 0.25", 0);
+    check(microphone(250, 2, 3), "JavaScript changes the microphone (sent)");
+    check(microphone(250, 0, 1), "an effect does not switch the microphone on");
+    textMessage(1, 2, 0, 7, "Tester", "uid", "!voice off", 0);
+    check(microphone(1000, 2, 2), "microphone normal again");
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+
     clientMove(1, 8, 1, 2, 0, nullptr);
     check(true, "callback with null string argument");
     g_printed.clear();

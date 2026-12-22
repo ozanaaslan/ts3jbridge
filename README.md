@@ -188,6 +188,28 @@ ui().objects().onSignal(KnownObjects.SERVER_VIEW_MANAGER, KnownObjects.SERVER_ST
 that appear later. `/tsjava survey` records all classes, signals and slots of the running client (names
 only, no contents) to `logs/client-survey.txt`.
 
+### Sound: effects, playing and 3D
+
+```java
+// Your voice as others hear it; ready-made effects or your own code on the samples
+audio().microphone(Effects.robot(60));
+audio().microphone(block -> { short[] s = block.samples(); /* change in place */ });
+
+// Others as you hear them
+audio().voices(Effects::telephone);
+audio().voice(client, Effects.volume(0.3));
+
+// Only you hear this / everybody in your channel hears this
+audio().play(server, dataFolder().resolve("bell.wav"), false);
+audio().speak(server, AudioClip.load(dataFolder().resolve("horn.wav")));
+
+// Voices come from different directions
+audio().space(server).circle(server.currentChannel().clients(), 2);
+```
+
+Effects run on TeamSpeak's audio threads and must be fast. Everything ends with the module. If the
+microphone is not sending, `speak` sends only the clip, never what the microphone picks up.
+
 ### Changing the client itself
 
 Modules run inside the client's process, so they can also change parts the plugin SDK has no
@@ -236,7 +258,7 @@ on("poke", e => show(`${e.fromName} poked you: ${e.message}`));
 ```
 
 An optional comment at the top describes it: `// @name`, `@version`, `@author`, `@description`,
-`@id`, `@depends`. [js-example.js](examples/js/js-example.js) and [client-tweaks.js](examples/js/client-tweaks.js) show more.
+`@id`, `@depends`. [js-example.js](examples/js/js-example.js), [client-tweaks.js](examples/js/client-tweaks.js) and [voice-fun.js](examples/js/voice-fun.js) show more.
 
 | Function | What it does |
 |---|---|
@@ -249,6 +271,9 @@ An optional comment at the top describes it: `// @name`, `@version`, `@author`, 
 | `onSignal(class, signal, fn)`, `onObject(class, fn)` | The client's own Qt objects, see above |
 | `change(class, property, value)` | Changes elements of the client until the module stops |
 | `intercept(class, event, fn)` | Sees an event such as `MouseButtonPress`, `KeyPress` or `Close` first; `e.cancel()` stops it |
+| `audio.mic(effect, amount)`, `audio.voices(...)`, `audio.voice(client, ...)`, `audio.output(...)` | Effects: `volume`, `robot`, `echo`, `muffled`, `telephone`, `distortion`, `pitch` |
+| `audio.play(file, {loop})`, `audio.speak(file)`, `audio.speakTone(hertz, seconds)` | Play a WAV from the module's data folder for you / into your microphone |
+| `space.circle(clients, radius)`, `place`, `listenAt`, `look`, `range`, `reset` | Where voices come from |
 | `store.get(key, fallback)`, `store.set(key, value)` | Values that survive a restart |
 | `server`, `servers`, `me`, `sdk`, `ui`, `module` | The current server, all server tabs, yourself, and the Java API |
 

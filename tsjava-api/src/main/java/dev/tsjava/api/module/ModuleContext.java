@@ -28,4 +28,7 @@ public interface ModuleContext {
 
     /** Right-click menus, hotkeys and the info panel. */
     dev.tsjava.api.hook.Hooks hooks();
+
+    /** Voice effects, sounds and 3D positions. */
+    dev.tsjava.api.audio.Audio audio();
 }

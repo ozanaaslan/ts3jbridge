@@ -67,6 +67,10 @@ public abstract class Module {
         return context().hooks();
     }
 
+    public final dev.tsjava.api.audio.Audio audio() {
+        return context().audio();
+    }
+
     public final Path dataFolder() {
         return context().dataFolder();
     }

@@ -61,6 +61,34 @@
     global.intercept = function (className, eventType, f) { return handle(host.intercept(className, eventType, fn(f, "intercept(class, event, ...)"))); };
     global.change = function (className, property, v) { return handle(host.change(className, property, v)); };
 
+    // --- sound; effects: volume, robot, echo, muffled, telephone, distortion, pitch
+    function amount(v) { return v === undefined ? null : v; }
+    function sound(s) {
+        return { stop: function () { s.stop(); }, pause: function () { s.setPaused(true); }, resume: function () { s.setPaused(false); } };
+    }
+    global.audio = {
+        mic: function (effect, a) { return handle(host.microphone(effect, amount(a))); },
+        voice: function (client, effect, a) { return handle(host.voice(client, effect, amount(a))); },
+        voices: function (effect, a) { return handle(host.voices(effect, amount(a))); },
+        output: function (effect, a) { return handle(host.output(effect, amount(a))); },
+        play: function (file, options) {
+            var s = host.play(file, !!(options && options.loop));
+            var o = sound(s);
+            o.at = function (x, y, z) { s.at(x, y, z); return o; };
+            return o;
+        },
+        speak: function (file) { return sound(host.speak(file)); },
+        speakTone: function (hertz, seconds) { return sound(host.speakTone(hertz, seconds)); }
+    };
+    global.space = {
+        place: function (client, x, y, z) { host.place(client, x, y, z); },
+        circle: function (clients, radius) { host.circle(clients, radius); },
+        listenAt: function (x, y, z) { host.listenAt(x, y, z); },
+        look: function (x, z) { host.look(x, z); },
+        range: function (distance) { host.range(distance); },
+        reset: function () { host.resetSpace(); }
+    };
+
     // --- values that survive a restart (config/<module>/store.json)
     var data = null;
     function store() { return data === null ? (data = JSON.parse(host.readStore())) : data; }
