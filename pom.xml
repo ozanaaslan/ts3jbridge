@@ -12,6 +12,13 @@
     <name>TSJava</name>
     <description>Java module bridge for the TeamSpeak 3 client</description>
 
+    <licenses>
+        <license>
+            <name>GNU General Public License, version 3 or later, with an additional permission for TeamSpeak</name>
+            <url>https://www.gnu.org/licenses/gpl-3.0.txt</url>
+        </license>
+    </licenses>
+
     <modules>
         <module>tsjava-codegen</module>
         <module>tsjava-api</module>

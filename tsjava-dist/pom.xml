@@ -152,6 +152,10 @@
                                 </copy>
                                 <copy file="${project.basedir}/../packaging/jvm.options" todir="${data.dir}"/>
                                 <copy file="${project.basedir}/../packaging/preview.cmd" todir="${data.dir}"/>
+                                <copy todir="${data.dir}/licenses">
+                                    <fileset dir="${project.basedir}/../packaging/licenses"/>
+                                    <fileset dir="${project.basedir}/.." includes="LICENSE,LICENSE-EXCEPTION.md"/>
+                                </copy>
                                 <copy todir="${data.dir}/docs">
                                     <fileset dir="${project.basedir}/../docs" includes="index.html"/>
                                 </copy>

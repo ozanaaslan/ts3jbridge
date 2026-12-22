@@ -24,6 +24,17 @@ endif()
 set(TS3_PLUGIN_SDK_DIR "${CMAKE_CURRENT_SOURCE_DIR}/ts3client-pluginsdk-26"
     CACHE PATH "TeamSpeak 3 client plugin SDK (API 26)")
 
+# The SDK belongs to TeamSpeak and is not part of this repository.
+if(NOT EXISTS "${TS3_PLUGIN_SDK_DIR}/include/ts3_functions.h")
+    message(STATUS "Downloading the TeamSpeak plugin SDK to ${TS3_PLUGIN_SDK_DIR}")
+    include(FetchContent)
+    FetchContent_Declare(ts3_plugin_sdk
+        GIT_REPOSITORY https://github.com/teamspeak/ts3client-pluginsdk.git
+        GIT_TAG 4aa90a53aa150cbf81e13bc97e68c0431b26499f # plugin API 26
+        SOURCE_DIR "${TS3_PLUGIN_SDK_DIR}")
+    FetchContent_MakeAvailable(ts3_plugin_sdk)
+endif()
+
 # ---------------------------------------------------------------------------
 # Platform-specific plugin file name, following the TS3 convention so one
 # .ts3_plugin package can carry all platforms.

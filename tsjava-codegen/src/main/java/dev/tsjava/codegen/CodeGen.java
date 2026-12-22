@@ -46,6 +46,10 @@ public final class CodeGen {
         }
         Path include = Path.of(args[0]);
         Path root = Path.of(args[2]);
+        if (!java.nio.file.Files.isDirectory(include)) {
+            System.out.println("tsjava-codegen: no TeamSpeak SDK in " + include.normalize() + ", using the committed generated code. CMake downloads the SDK.");
+            return;
+        }
         Model model = load(include, Path.of(args[1]));
 
         Path apiGenerated = root.resolve("tsjava-api/src/generated/java");

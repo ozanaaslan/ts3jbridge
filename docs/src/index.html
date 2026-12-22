@@ -124,7 +124,9 @@ on("poke", e =&gt; show(`${e.fromName} poked you: ${e.message}`));</pre>
 
 <section id="module-java">
 <h2>First module in Java</h2>
-<p>The SDK is not in a public Maven repository yet, so run <code>mvn install</code> once in the TSJava project. After that, your own project only needs this dependency (Java 21 or newer):</p>
+<p>The SDK is not in a public Maven repository yet. Take <code>tsjava-api.jar</code> from a release, or from <code>tsjava/lib</code> in the plugin folder, and add it to your computer's Maven once (all in one line):</p>
+<pre data-lang="text">mvn install:install-file -Dfile=tsjava-api.jar -DgroupId=dev.tsjava -DartifactId=tsjava-api -Dversion=0.1.0-SNAPSHOT -Dpackaging=jar -DgeneratePom=true</pre>
+<p>After that, your project only needs this dependency (Java 21 or newer):</p>
 <pre data-lang="xml">&lt;dependency&gt;
     &lt;groupId&gt;dev.tsjava&lt;/groupId&gt;
     &lt;artifactId&gt;tsjava-api&lt;/artifactId&gt;

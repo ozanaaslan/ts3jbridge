@@ -13,6 +13,7 @@ class CodeGenTest {
     private static final Path SDK = Path.of("../ts3client-pluginsdk-26");
 
     private static CodeGen.Model model() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeTrue(java.nio.file.Files.isDirectory(SDK.resolve("include")), "no TeamSpeak SDK, run CMake first");
         return CodeGen.load(SDK.resolve("include"), SDK.resolve("src/plugin.h"));
     }
 

@@ -1,6 +1,9 @@
 # Standalone TeamSpeak SDK (not used by the client plugin, own license, large binaries)
 /teamspeak-sdk-3.5.2/
 
+# TeamSpeak's plugin SDK: all rights reserved by TeamSpeak, downloaded by CMake
+/ts3client-pluginsdk-26/
+
 # Native build output (CLion / CMake)
 /cmake-build-*/
 /build/

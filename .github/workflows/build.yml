@@ -2,8 +2,13 @@ name: build
 
 on:
   push:
+    branches: ["**"]
+    tags: ["v*"]
   pull_request:
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   build:
@@ -56,6 +61,20 @@ jobs:
             || (echo "::error::Generated code changed. Run mvn package and commit the result." && exit 1)
           test -z "$(git status --porcelain -- native/generated tsjava-api/src/generated tsjava-runtime/src/generated)"
 
+      - name: Check the plugin like TeamSpeak loads it
+        shell: bash
+        run: |
+          case "${{ matrix.platform }}" in win64) ext=dll;; mac) ext=dylib;; *) ext=so;; esac
+          build/out/tsjava_harness tsjava-dist/target/stage/plugins/tsjava_${{ matrix.platform }}.$ext
+
+      - name: Upload the API for module authors
+        if: matrix.platform == 'linux_amd64'
+        uses: actions/upload-artifact@v4
+        with:
+          name: tsjava-api
+          path: tsjava-dist/target/stage/plugins/tsjava/lib/tsjava-api.jar
+          if-no-files-found: error
+
       - name: Upload package
         uses: actions/upload-artifact@v4
         with:
@@ -96,3 +115,23 @@ jobs:
         with:
           name: tsjava-all
           path: tsjava-*-all.ts3_plugin
+
+  release:
+    name: draft release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build, all-platforms]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: tsjava-*
+          path: files
+          merge-multiple: true
+
+      - name: Create the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release create "$GITHUB_REF_NAME" --draft --generate-notes --title "TSJava $GITHUB_REF_NAME" files/*
