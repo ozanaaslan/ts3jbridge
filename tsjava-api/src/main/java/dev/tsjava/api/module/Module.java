@@ -63,6 +63,10 @@ public abstract class Module {
         return context().ui();
     }
 
+    public final dev.tsjava.api.hook.Hooks hooks() {
+        return context().hooks();
+    }
+
     public final Path dataFolder() {
         return context().dataFolder();
     }

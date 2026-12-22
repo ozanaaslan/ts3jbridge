@@ -32,6 +32,35 @@ public final class NativeCallbacks {
         }
     }
 
+    /** Menu entries of the modules, see {@code HookRegistry#readMenus}; null if there are none. */
+    public static byte[] menuItems(byte[] pluginId) {
+        return hook("Plugin menus", rt -> rt.hooks().readMenus(NativeBridge.string(pluginId)));
+    }
+
+    /** Hotkeys of the modules, see {@code HookRegistry#readHotkeys}; null if there are none. */
+    public static byte[] hotkeys() {
+        return hook("Hotkeys", rt -> rt.hooks().readHotkeys());
+    }
+
+    /** Text for the info panel, or null. */
+    public static byte[] infoData(long connectionId, long itemId, int type) {
+        return hook("Info panel", rt -> rt.hooks().infoText(connectionId, itemId, type));
+    }
+
+    private static byte[] hook(String what, java.util.function.Function<TsJavaRuntime, String> read) {
+        TsJavaRuntime rt = Bootstrap.runtime();
+        if (rt == null) {
+            return null;
+        }
+        try {
+            String s = read.apply(rt);
+            return s == null || s.isEmpty() ? null : s.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        } catch (Throwable t) {
+            rt.logger().error("{} failed", what, t);
+            return null;
+        }
+    }
+
     /** Posts an event from a native callback and returns it (for cancellation and in/out values). */
     static <T extends Event> T post(T event) {
         TsJavaRuntime rt = Bootstrap.runtime();

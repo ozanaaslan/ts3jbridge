@@ -43,6 +43,10 @@ public final class CommandDispatcher {
                 runtime.logger().info("Main window:\n{}", tree);
                 print("Main window outline written to tsjava/logs/latest.log (" + tree.lines().count() + " lines). UI: " + runtime.ui().describe());
             });
+            case "survey" -> print(runtime.survey().toggle()
+                    ? "Recording what the client is made of into tsjava/logs/client-survey.txt (names only, no contents). "
+                            + "Open the windows and menus you are interested in, then run /tsjava survey again."
+                    : "Survey stopped. See tsjava/logs/client-survey.txt");
             case "diag", "version" -> diag();
             default -> help();
         }
@@ -57,6 +61,7 @@ public final class CommandDispatcher {
                 + "/tsjava reload [module] - reload one module, or all modules from the modules folder\n"
                 + "/tsjava enable|disable <module> - start or stop a module (remembered across restarts)\n"
                 + "/tsjava ui - write an outline of the client window to the log (for UI hooks)\n"
+                + "/tsjava survey - record the client's classes, signals and slots to a file (start/stop)\n"
                 + "/tsjava diag - versions and runtime diagnostics");
     }
 

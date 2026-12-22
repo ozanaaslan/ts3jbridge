@@ -93,6 +93,23 @@ unsigned int fakeErrorMessage(unsigned int, char** error) {
     return ERROR_ok;
 }
 
+unsigned int fakeChannelOfClient(uint64, anyID, uint64* r) { *r = 1; return ERROR_ok; }
+unsigned int fakeChannelVarString(uint64, uint64, size_t, char** r) { *r = dup("Lobby"); return ERROR_ok; }
+unsigned int fakeChannelVarInt(uint64, uint64, size_t, int* r) { *r = 0; return ERROR_ok; }
+unsigned int fakeChannelVarUInt64(uint64, uint64, size_t, uint64* r) { *r = 0; return ERROR_ok; }
+unsigned int fakeParentChannel(uint64, uint64, uint64* r) { *r = 0; return ERROR_ok; }
+unsigned int fakeChannelList(uint64, uint64** r) {
+    *r = static_cast<uint64*>(std::calloc(2, sizeof(uint64)));
+    (*r)[0] = 1;
+    ++g_live;
+    return ERROR_ok;
+}
+unsigned int fakeChannelClientList(uint64 sch, uint64, anyID** r) { return fakeClientList(sch, r); }
+unsigned int fakeSelfVarString(uint64 sch, size_t flag, char** r) { return fakeClientVarString(sch, 7, flag, r); }
+unsigned int fakeClientVarInt(uint64, anyID, size_t, int* r) { *r = 0; return ERROR_ok; }
+unsigned int fakeSelfVarInt(uint64, size_t, int* r) { *r = 0; return ERROR_ok; }
+void fakeMenuEnabled(const char*, int, int) {}
+
 int failures = 0;
 void check(bool ok, const char* what) {
     std::printf("%s %s\n", ok ? "[ OK ]" : "[FAIL]", what);
@@ -144,12 +161,24 @@ bool runSession(const char* path, int round) {
     fns.getClientVariableAsString = &fakeClientVarString;
     fns.getClientList = &fakeClientList;
     fns.getErrorMessage = &fakeErrorMessage;
+    fns.getChannelOfClient = &fakeChannelOfClient;
+    fns.getChannelVariableAsString = &fakeChannelVarString;
+    fns.getChannelVariableAsInt = &fakeChannelVarInt;
+    fns.getChannelVariableAsUInt64 = &fakeChannelVarUInt64;
+    fns.getParentChannelOfChannel = &fakeParentChannel;
+    fns.getChannelList = &fakeChannelList;
+    fns.getChannelClientList = &fakeChannelClientList;
+    fns.getClientSelfVariableAsString = &fakeSelfVarString;
+    fns.getClientVariableAsInt = &fakeClientVarInt;
+    fns.getClientSelfVariableAsInt = &fakeSelfVarInt;
+    fns.setPluginMenuEnabled = &fakeMenuEnabled;
     setFns(fns);
 
     check(init() == 0, "ts3plugin_init");
     g_printed.clear();
     check(command(1, "list") == 0, "/tsjava list handled");
     check(g_printed.find("ENABLED") != std::string::npos && g_printed.find("example") != std::string::npos, "example module is ENABLED");
+    check(g_printed.find("js-example") != std::string::npos && g_printed.find("FAILED") == std::string::npos, "JavaScript module is loaded, none failed");
     g_printed.clear();
     command(1, "diag");
     check(g_printed.find("Java: ") != std::string::npos, "/tsjava diag reports Java");
@@ -175,11 +204,49 @@ bool runSession(const char* path, int round) {
     check(true, "callback with null string argument");
     g_printed.clear();
     command(1, "info example");
-    check(g_printed.find("Event handlers: 3") != std::string::npos, "module registered 3 handlers");
+    check(g_printed.find("Event handlers: 9") != std::string::npos, "module registered 9 handlers");
     std::string emoji = "info \xF0\x9F\x98\x80";  // UTF-8 round trip through Java
     g_printed.clear();
     command(1, emoji.c_str());
     check(g_printed.find("\xF0\x9F\x98\x80") != std::string::npos, "4-byte UTF-8 survives the round trip");
+
+    // Extension points: TeamSpeak asks for these after init, when the modules are enabled.
+    auto registerId = reinterpret_cast<void (*)(const char*)>(sym(lib, "ts3plugin_registerPluginID"));
+    auto initHotkeys = reinterpret_cast<void (*)(PluginHotkey***)>(sym(lib, "ts3plugin_initHotkeys"));
+    auto infoData = reinterpret_cast<void (*)(uint64, uint64, PluginItemType, char**)>(sym(lib, "ts3plugin_infoData"));
+    auto hotkeyEvent = reinterpret_cast<void (*)(const char*)>(sym(lib, "ts3plugin_onHotkeyEvent"));
+    auto menuEvent = reinterpret_cast<void (*)(uint64, PluginMenuType, int, uint64)>(sym(lib, "ts3plugin_onMenuItemEvent"));
+    check(registerId && initHotkeys && infoData && hotkeyEvent && menuEvent && sym(lib, "ts3plugin_infoTitle"), "hook exports present");
+    registerId("harness-id");
+    PluginMenuItem** items = nullptr;
+    char* icon = nullptr;
+    initMenus(&items, &icon);
+    int clientMenus = 0, channelMenus = 0, clientMenuId = 0;
+    for (int i = 0; items[i]; ++i) {
+        if (items[i]->type == PLUGIN_MENU_TYPE_CLIENT) { ++clientMenus; if (!clientMenuId) clientMenuId = items[i]->id; }
+        if (items[i]->type == PLUGIN_MENU_TYPE_CHANNEL) ++channelMenus;
+        pluginFree(items[i]);
+    }
+    pluginFree(items);
+    check(clientMenus == 2 && channelMenus == 1 && clientMenuId >= 1000, "module entries in the client and channel menus");
+    PluginHotkey** keys = nullptr;
+    initHotkeys(&keys);
+    check(keys && keys[0] && !keys[1] && std::strcmp(keys[0]->keyword, "example.hello") == 0, "module hotkey offered");
+    for (int i = 0; keys && keys[i]; ++i) pluginFree(keys[i]);
+    pluginFree(keys);
+    g_printed.clear();
+    hotkeyEvent("example.hello");
+    check(g_printed.find("Hello from your hotkey") != std::string::npos, "hotkey reaches the module");
+    g_printed.clear();
+    menuEvent(1, PLUGIN_MENU_TYPE_CLIENT, clientMenuId, 7);
+    check(g_printed.find("Tester is in ") != std::string::npos, "client menu entry reaches the module with the clicked client");
+    char* info = nullptr;
+    infoData(1, 7, PLUGIN_CLIENT, &info);
+    check(info && std::strstr(info, "Client ID 7"), "info panel text for a client");
+    pluginFree(info);
+    info = reinterpret_cast<char*>(1);
+    infoData(1, 1, PLUGIN_SERVER, &info);
+    check(info == nullptr, "no info panel text without a provider");
 
     shutdown();
     closeLib(lib);

@@ -25,4 +25,7 @@ public interface ModuleContext {
 
     /** The TeamSpeak client's user interface (menus, docks, windows, sections). */
     dev.tsjava.api.ui.Ui ui();
+
+    /** Right-click menus, hotkeys and the info panel. */
+    dev.tsjava.api.hook.Hooks hooks();
 }

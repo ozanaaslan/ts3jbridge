@@ -50,4 +50,12 @@ public interface ClientObjects {
 
     /** Class, base classes, signals, slots and properties of a class that currently has a live object. */
     CompletableFuture<Optional<ClassInfo>> describeClass(String className);
+
+    /**
+     * Calls {@code handler} on the UI thread for every object of this class (or a subclass): those
+     * that exist now, and later ones as they appear, e.g. {@code "QDialog"} for every dialog the
+     * client opens. New objects are noticed when a window gets the focus and otherwise every few
+     * seconds, so an object that lives only for a moment can be missed.
+     */
+    Subscription onObject(String className, java.util.function.Consumer<ClientObject> handler);
 }

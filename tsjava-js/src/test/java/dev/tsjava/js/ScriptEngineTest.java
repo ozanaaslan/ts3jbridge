@@ -1,0 +1,245 @@
+package dev.tsjava.js;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.tsjava.api.TeamSpeak;
+import dev.tsjava.api.client.Client;
+import dev.tsjava.api.client.Server;
+import dev.tsjava.api.client.Servers;
+import dev.tsjava.api.event.Event;
+import dev.tsjava.api.event.EventBus;
+import dev.tsjava.api.event.Subscription;
+import dev.tsjava.api.event.client.MessageReceivedEvent;
+import dev.tsjava.api.event.client.PokedEvent;
+import dev.tsjava.api.hook.Hooks;
+import dev.tsjava.api.log.Logger;
+import dev.tsjava.api.module.ModuleContext;
+import dev.tsjava.api.module.ModuleDescriptor;
+import dev.tsjava.api.sdk.Ts3Functions;
+import dev.tsjava.api.ui.ClientObjects;
+import dev.tsjava.api.ui.SignalEvent;
+import dev.tsjava.api.ui.SignalHandler;
+import dev.tsjava.api.ui.Ui;
+import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.Proxy;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class ScriptEngineTest {
+
+    private record Handler(Class<?> type, Consumer<Object> consumer) {}
+
+    @TempDir
+    Path data;
+
+    private final BlockingQueue<String> out = new LinkedBlockingQueue<>();
+    private final List<Handler> handlers = new ArrayList<>();
+    private final List<SignalHandler> signals = new ArrayList<>();
+    private Function<Client, String> clientInfo;
+    private ScriptEngine engine;
+
+    @AfterEach
+    void stop() {
+        if (engine != null) {
+            engine.stop();
+        }
+    }
+
+    private static <T> T fake(Class<T> type, InvocationHandler h) {
+        return type.cast(Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] {type}, h));
+    }
+
+    private final Ts3Functions sdk = fake(Ts3Functions.class, (p, m, a) -> switch (m.getName()) {
+        case "getCurrentServerConnectionHandlerID" -> 1L;
+        case "getClientVariableAsString", "getClientSelfVariableAsString" -> "Anna";
+        case "getClientList" -> new int[] {7, 8};
+        case "getClientID" -> 7;
+        case "requestSendPrivateTextMsg" -> {
+            out.add("sent to " + a[2] + ": " + a[1]);
+            yield null;
+        }
+        default -> m.getReturnType() == int.class ? (Object) 0 : m.getReturnType() == long.class ? (Object) 0L : null;
+    });
+
+    @SuppressWarnings("unchecked")
+    private void run(String script) throws ScriptException {
+        TeamSpeak ts = fake(TeamSpeak.class, (p, m, a) -> switch (m.getName()) {
+            case "servers" -> Servers.of(sdk);
+            case "sdk" -> sdk;
+            default -> {
+                out.add((String) a[0]);
+                yield null;
+            }
+        });
+        EventBus bus = fake(EventBus.class, (p, m, a) -> {
+            Handler h = new Handler((Class<?>) a[0], (Consumer<Object>) a[a.length - 1]);
+            handlers.add(h);
+            return (Subscription) () -> handlers.remove(h);
+        });
+        Hooks hooks = fake(Hooks.class, (p, m, a) -> {
+            if (m.getName().equals("clientInfo")) {
+                clientInfo = (Function<Client, String>) a[0];
+            }
+            return (Subscription) () -> {};
+        });
+        ClientObjects objects = fake(ClientObjects.class, (p, m, a) -> {
+            if (m.getName().equals("onSignal")) {
+                signals.add((SignalHandler) a[2]);
+                return (Subscription) () -> {};
+            }
+            return CompletableFuture.completedFuture(List.of("one", "two"));
+        });
+        Ui ui = fake(Ui.class, (p, m, a) -> objects);
+        ModuleDescriptor descriptor = fake(ModuleDescriptor.class, (p, m, a) -> "test");
+        Logger logger = new Logger() {
+            @Override
+            public void log(Level level, String message, Object... args) {
+                out.add(level + " " + (args.length == 0 ? message : args[0]));
+            }
+
+            @Override
+            public String name() {
+                return "test";
+            }
+        };
+        ModuleContext context = fake(ModuleContext.class, (p, m, a) -> switch (m.getName()) {
+            case "teamSpeak" -> ts;
+            case "events" -> bus;
+            case "hooks" -> hooks;
+            case "ui" -> ui;
+            case "descriptor" -> descriptor;
+            case "logger" -> logger;
+            case "dataFolder" -> data;
+            default -> null;
+        });
+        engine = new ScriptEngine(context, "test.js");
+        engine.start(script);
+    }
+
+    private void fire(Event e) {
+        List.copyOf(handlers).stream().filter(h -> h.type.isInstance(e)).forEach(h -> h.consumer.accept(e));
+    }
+
+    private void message(String text, boolean own) {
+        Server server = Servers.of(sdk).get(1);
+        fire(new MessageReceivedEvent(server, MessageReceivedEvent.Kind.PRIVATE, server.client(9), "Ben", "uid", text, own));
+    }
+
+    private String next() throws InterruptedException {
+        return out.poll(15, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void valuesAreProperties() throws Exception {
+        run("show(me.nickname, server.clients.length, server.clients.map(c => c.id).join('+'), me.id === 7, server.clientByUid('x'));");
+        assertEquals("Anna 2 7+8 true null", next());
+    }
+
+    @Test
+    void modernSyntaxWorks() throws Exception {
+        run("const {a, b} = {a: 1, b: 2}; const rest = {...{b}}; let s = 0; for (let x of [1, 2, 3]) s += x;"
+                + "show(`${a} ${s}`, rest, [1, 2].includes(2), null ?? 'default', rest?.b, 2 ** 3);");
+        assertEquals("1 6 {\"b\":2} true default 2 8", next());
+    }
+
+    @Test
+    void commandsGetTheirWordsAndAnswerWhoeverAsked() throws Exception {
+        run("command('add', {everyone: true}, (msg, a, b = 10) => Number(a) + Number(b)); command('mine', () => 'secret');");
+        message("!add 1 2", true);
+        assertEquals("[b]test:[/b] 3", next());
+        message("!ADD 1", false);
+        assertEquals("sent to 9: 11", next());
+        message("!mine", false);
+        message("!adder", true);
+        message("!mine", true);
+        assertEquals("[b]test:[/b] secret", next());
+        assertTrue(out.isEmpty());
+    }
+
+    @Test
+    void eventsCanBeStopped() throws Exception {
+        run("const h = on('poke', e => { h.stop(); show(e.fromName, e.message); });");
+        Server server = Servers.of(sdk).get(1);
+        fire(new PokedEvent(server, server.client(9), "Ben", "hey"));
+        assertEquals("Ben hey", next());
+        fire(new PokedEvent(server, server.client(9), "Ben", "again"));
+        assertTrue(handlers.isEmpty());
+        assertTrue(out.isEmpty());
+    }
+
+    @Test
+    void timersInfoSignalsAndFutures() throws Exception {
+        run("after(0.05, () => show('later')); clientInfo(c => c.isTalking ? 'talking' : 'quiet ' + c.id);"
+                + "onSignal('A', 'b', (x, y) => show('signal', x, y)); ui.objects().ofClass('Q').then(list => show(list.length, list[1]));");
+        assertEquals("2 two", next());
+        assertEquals("later", next());
+        assertEquals("quiet 7", clientInfo.apply(Servers.of(sdk).get(1).client(7)));
+        signals.get(0).handle(new SignalEvent(null, "b", List.of(5, "z")));
+        assertEquals("signal 5 z", next());
+    }
+
+    @Test
+    void storeSurvivesARestart() throws Exception {
+        run("store.set('list', [1, {a: 'ä'}]);");
+        engine.stop();
+        assertTrue(Files.exists(data.resolve("store.json")));
+        run("show(store.get('list')[1].a, store.get('missing', 'none'));");
+        assertEquals("ä none", next());
+    }
+
+    @Test
+    void errorsNameTheLine() throws Exception {
+        ScriptException syntax = assertThrows(ScriptException.class, () -> run("let a = 1;\nlet b = ;"));
+        assertTrue(syntax.getMessage().endsWith("(test.js, line 2)"), syntax.getMessage());
+        ScriptException unknown = assertThrows(ScriptException.class, () -> run("\n\non('mesage', () => 1);"));
+        assertTrue(unknown.getMessage().startsWith("Unknown event 'mesage'") && unknown.getMessage().endsWith("(test.js, line 3)"), unknown.getMessage());
+
+        run("on('message', m => {\n  m.nothing.here;\n});");
+        message("x", true);
+        String logged = next();
+        assertTrue(logged.startsWith("ERROR ") && logged.endsWith("(test.js, line 2)"), logged);
+        assertTrue(next().contains("[color=red]"));
+        message("x", true);
+        assertTrue(next().startsWith("ERROR ")); // logged again, but shown in the chat only once
+        assertTrue(out.isEmpty());
+    }
+
+    @Test
+    void anEndlessLoopIsStoppedAndNothingWaitsForIt() throws Exception {
+        run("on('message', () => { try { while (true) {} } finally { } }); onStop(() => show('bye')); clientInfo(c => 'x');");
+        engine.maxSeconds = 1;
+        message("x", true);
+        long start = System.nanoTime();
+        clientInfo.apply(Servers.of(sdk).get(1).client(7));
+        assertTrue(System.nanoTime() - start < TimeUnit.SECONDS.toNanos(1));
+        assertTrue(next().startsWith("WARN"));
+        String error = next();
+        assertTrue(error.contains("endless loop"), error);
+        next(); // the chat line
+        engine.stop();
+        assertEquals("bye", next());
+    }
+
+    @Test
+    void theExampleModuleRuns() throws Exception {
+        run(Files.readString(Path.of("..", "examples", "js", "js-example.js")));
+        assertEquals("INFO Ready", next());
+        message("!dice 1", true);
+        assertEquals("[b]test:[/b] You rolled 1 (1-1)", next());
+        message("!count", true);
+        assertEquals("[b]test:[/b] You used this command 1 times", next());
+    }
+}

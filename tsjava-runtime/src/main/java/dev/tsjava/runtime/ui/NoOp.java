@@ -56,6 +56,11 @@ public final class NoOp {
         }
 
         @Override
+        public Subscription onObject(String className, java.util.function.Consumer<ClientObject> handler) {
+            return () -> {};
+        }
+
+        @Override
         public CompletableFuture<Optional<ClassInfo>> describeClass(String className) {
             return CompletableFuture.completedFuture(Optional.empty());
         }

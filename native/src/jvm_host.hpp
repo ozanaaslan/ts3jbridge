@@ -40,6 +40,12 @@ public:
     // Returns true if the command was handled.
     bool processCommand(std::uint64_t sch, const char* command);
 
+    // Additions of the Java modules (UTF-8, empty = none):
+    // menus "type TAB id TAB text LF", hotkeys "keyword TAB description LF".
+    std::string menuItems(const char* pluginId);
+    std::string hotkeys();
+    std::string infoData(std::uint64_t sch, std::uint64_t id, int type);
+
     // Enables/disables an opt-in (gated) callback; called from Java.
     void setGate(int callbackIndex, bool enabled);
 
@@ -59,6 +65,7 @@ private:
     jobject createRuntimeClassLoader(JNIEnv* env, const std::string& baseDir, std::string& error);
     jclass loadClass(JNIEnv* env, const char* name);
     void releaseRefs(JNIEnv* env);
+    std::string callForText(jmethodID method, const char* what, const char* text, const jvalue* args);
 
     // Returns the JNIEnv of the current thread, attaching it as a daemon
     // thread if needed. nullptr if the JVM is not available.
@@ -74,6 +81,9 @@ private:
     jclass exception_ = nullptr;
     jmethodID midShutdown_ = nullptr;
     jmethodID midProcessCommand_ = nullptr;
+    jmethodID midMenuItems_ = nullptr;
+    jmethodID midHotkeys_ = nullptr;
+    jmethodID midInfoData_ = nullptr;
     jmethodID midExceptionCtor_ = nullptr;
     std::vector<jmethodID> callbackMids_;
     std::unique_ptr<std::atomic<bool>[]> gates_;

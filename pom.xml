@@ -17,6 +17,7 @@
         <module>tsjava-api</module>
         <module>tsjava-runtime</module>
         <module>tsjava-qt</module>
+        <module>tsjava-js</module>
         <module>tsjava-example-module</module>
     </modules>
 
@@ -25,6 +26,7 @@
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
         <!-- Module authors compile against Java 21 (LTS); the bundled runtime is Java 25 (LTS). -->
         <qtjambi.version>5.15.24</qtjambi.version>
+        <rhino.version>1.9.3</rhino.version>
         <maven.compiler.release>21</maven.compiler.release>
         <junit.version>5.11.4</junit.version>
     </properties>

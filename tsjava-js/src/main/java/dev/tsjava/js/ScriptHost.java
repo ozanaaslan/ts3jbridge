@@ -1,0 +1,255 @@
+package dev.tsjava.js;
+
+import dev.tsjava.api.TeamSpeak;
+import dev.tsjava.api.client.Server;
+import dev.tsjava.api.event.Event;
+import dev.tsjava.api.event.HighFrequencyEvent;
+import dev.tsjava.api.event.Subscription;
+import dev.tsjava.api.event.client.ClientJoinedEvent;
+import dev.tsjava.api.event.client.ClientLeftEvent;
+import dev.tsjava.api.event.client.ClientMovedEvent;
+import dev.tsjava.api.event.client.MessageReceivedEvent;
+import dev.tsjava.api.event.client.PokedEvent;
+import dev.tsjava.api.event.client.ServerConnectedEvent;
+import dev.tsjava.api.event.client.ServerDisconnectedEvent;
+import dev.tsjava.api.event.client.TalkingChangedEvent;
+import dev.tsjava.api.module.ModuleContext;
+import dev.tsjava.api.ui.Ui;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import org.mozilla.javascript.Function;
+
+/** What {@code api.js} builds the script functions on. Public only because Rhino calls it by reflection. */
+public final class ScriptHost {
+
+    /** Short event names; every other event is available under its class name. */
+    private static final Map<String, Class<? extends Event>> EVENTS = new TreeMap<>(Map.of(
+            "connect", ServerConnectedEvent.class,
+            "disconnect", ServerDisconnectedEvent.class,
+            "join", ClientJoinedEvent.class,
+            "leave", ClientLeftEvent.class,
+            "message", MessageReceivedEvent.class,
+            "move", ClientMovedEvent.class,
+            "poke", PokedEvent.class,
+            "talk", TalkingChangedEvent.class));
+    private static final List<String> EVENT_PACKAGES = List.of("sdk", "client", "connection");
+    /** TeamSpeak's window waits for info texts, so not for long. */
+    private static final int INFO_TIMEOUT_MS = 250;
+
+    private final ModuleContext context;
+    private final ScriptEngine engine;
+    private final List<Function> stopHandlers = new CopyOnWriteArrayList<>();
+
+    ScriptHost(ModuleContext context, ScriptEngine engine) {
+        this.context = context;
+        this.engine = engine;
+    }
+
+    List<Function> stopHandlers() {
+        return stopHandlers;
+    }
+
+    // ---- values ---------------------------------------------------------------------------
+
+    public String name() {
+        return context.descriptor().name();
+    }
+
+    public TeamSpeak teamSpeak() {
+        return context.teamSpeak();
+    }
+
+    public Ui ui() {
+        return context.ui();
+    }
+
+    public ModuleContext module() {
+        return context;
+    }
+
+    public Server currentServer() {
+        return context.teamSpeak().servers().current().orElse(null);
+    }
+
+    public List<Server> servers() {
+        return context.teamSpeak().servers().all();
+    }
+
+    // ---- output ---------------------------------------------------------------------------
+
+    public void show(String text) {
+        context.teamSpeak().printToCurrentTab(text);
+    }
+
+    public void log(String text) {
+        context.logger().info("{}", text);
+    }
+
+    // ---- events ---------------------------------------------------------------------------
+
+    public Subscription on(String name, Function handler) {
+        Class<? extends Event> type = eventType(name);
+        return context.events().subscribe(type, e -> engine.post(handler, e));
+    }
+
+    private static Class<? extends Event> eventType(String name) {
+        Class<? extends Event> type = EVENTS.get(name);
+        for (String p : EVENT_PACKAGES) {
+            if (type == null && name.matches("\\w+")) {
+                try {
+                    type = Class.forName("dev.tsjava.api.event." + p + "." + name, true, ScriptHost.class.getClassLoader()).asSubclass(Event.class);
+                } catch (ClassNotFoundException | ClassCastException | LinkageError e) {
+                    // next package; LinkageError: same name in other letter case on Windows
+                }
+            }
+        }
+        if (type == null) {
+            throw new IllegalArgumentException("Unknown event '" + name + "'. Events: " + String.join(", ", EVENTS.keySet())
+                    + ", or the name of an SDK event such as ServerErrorEvent");
+        }
+        if (HighFrequencyEvent.class.isAssignableFrom(type)) {
+            throw new IllegalArgumentException(name + " is sent many times per second and is only available to Java modules");
+        }
+        return type;
+    }
+
+    /** Chat commands: the words after the name become the parameters after the message. */
+    public Subscription command(String name, boolean everyone, Function handler) {
+        String command = name.startsWith("!") ? name : "!" + name;
+        if (command.length() < 2 || !command.equals(command.strip()) || command.contains(" ")) {
+            throw new IllegalArgumentException("A command is one word, e.g. command(\"dice\", ...)");
+        }
+        return context.events().subscribe(MessageReceivedEvent.class, msg -> {
+            List<String> words = ScriptEngine.words(msg.text());
+            if (words.isEmpty() || !words.get(0).equalsIgnoreCase(command) || !(msg.isOwn() || everyone)) {
+                return;
+            }
+            List<Object> args = new ArrayList<>();
+            args.add(msg);
+            args.addAll(words.subList(1, words.size()));
+            engine.post(() -> {
+                Object answer = engine.call(handler, args.toArray());
+                if (answer == null) {
+                    return;
+                }
+                // The answer goes to whoever asked: you see it locally, others get a message.
+                if (msg.isOwn()) {
+                    show("[b]" + name() + ":[/b] " + text(answer));
+                } else {
+                    msg.reply(text(answer));
+                }
+            });
+        });
+    }
+
+    // ---- time ------------------------------------------------------------------------------
+
+    public Subscription every(double seconds, Function f) {
+        return cancel(engine.schedule(f, seconds, true));
+    }
+
+    public Subscription after(double seconds, Function f) {
+        return cancel(engine.schedule(f, seconds, false));
+    }
+
+    private static Subscription cancel(Future<?> future) {
+        return () -> future.cancel(false);
+    }
+
+    public void onStop(Function f) {
+        stopHandlers.add(f);
+    }
+
+    // ---- places in the client ----------------------------------------------------------------
+
+    public void menu(String text, Function f) {
+        context.ui().pluginsMenu().addAction(text, () -> engine.post(f));
+    }
+
+    public void button(String text, String toolTip, Function f) {
+        context.ui().addToolBarButton(text, toolTip, () -> engine.post(f));
+    }
+
+    public Subscription clientMenu(String text, Function f) {
+        return context.hooks().clientMenu(text, c -> engine.post(f, c));
+    }
+
+    public Subscription channelMenu(String text, Function f) {
+        return context.hooks().channelMenu(text, c -> engine.post(f, c));
+    }
+
+    public Subscription hotkey(String id, String description, Function f) {
+        return context.hooks().hotkey(id, description, () -> engine.post(f));
+    }
+
+    public Subscription clientInfo(Function f) {
+        return context.hooks().clientInfo(c -> info(f, c));
+    }
+
+    public Subscription channelInfo(Function f) {
+        return context.hooks().channelInfo(c -> info(f, c));
+    }
+
+    public Subscription serverInfo(Function f) {
+        return context.hooks().serverInfo(s -> info(f, s));
+    }
+
+    private String info(Function f, Object item) {
+        Future<Object> result = engine.post(f, item);
+        try {
+            Object value = result.get(INFO_TIMEOUT_MS, TimeUnit.MILLISECONDS);
+            return value == null ? null : text(value);
+        } catch (TimeoutException e) {
+            result.cancel(false);
+            context.logger().warn("Info text skipped: the script took longer than {} ms", INFO_TIMEOUT_MS);
+            return null;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return null;
+        } catch (ExecutionException | java.util.concurrent.CancellationException e) {
+            return null;
+        }
+    }
+
+    // ---- the client's own Qt objects ------------------------------------------------------------
+
+    public Subscription onSignal(String className, String signal, Function f) {
+        return context.ui().objects().onSignal(className, signal, e -> engine.post(f, e.arguments().toArray()));
+    }
+
+    public Subscription onObject(String className, Function f) {
+        return context.ui().objects().onObject(className, o -> engine.post(f, o));
+    }
+
+    // ---- storage --------------------------------------------------------------------------------
+
+    public String readStore() throws IOException {
+        Path file = storeFile();
+        return Files.exists(file) ? Files.readString(file) : "{}";
+    }
+
+    public void writeStore(String json) throws IOException {
+        Path file = storeFile();
+        Path temp = file.resolveSibling("store.json.tmp");
+        Files.writeString(temp, json);
+        Files.move(temp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+    }
+
+    private Path storeFile() {
+        return context.dataFolder().resolve("store.json");
+    }
+
+    private static String text(Object value) {
+        return org.mozilla.javascript.Context.toString(value);
+    }
+}

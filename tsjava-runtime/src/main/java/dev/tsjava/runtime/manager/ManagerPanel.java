@@ -176,7 +176,7 @@ public final class ManagerPanel extends JPanel {
         bar.add(scan);
         bar.add(reloadAll);
         bar.add(folder);
-        bar.add(new JLabel("   Drop .jar files here to install them."));
+        bar.add(new JLabel("   Drop .jar or .js files here to install them."));
         return bar;
     }
 
@@ -222,7 +222,7 @@ public final class ManagerPanel extends JPanel {
     private void chooseAndInstall() {
         JFileChooser chooser = new JFileChooser();
         chooser.setDialogTitle("Install TSJava module");
-        chooser.setFileFilter(new FileNameExtensionFilter("TSJava modules (*.jar)", "jar"));
+        chooser.setFileFilter(new FileNameExtensionFilter("TSJava modules (*.jar, *.js)", "jar", "js"));
         chooser.setMultiSelectionEnabled(true);
         if (chooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
             install(List.of(chooser.getSelectedFiles()));
@@ -230,9 +230,9 @@ public final class ManagerPanel extends JPanel {
     }
 
     private void install(List<File> files) {
-        List<File> jars = files.stream().filter(f -> f.getName().toLowerCase(Locale.ROOT).endsWith(".jar")).toList();
+        List<File> jars = files.stream().filter(f -> ModuleManager.isModuleFile(f.toPath())).toList();
         if (jars.isEmpty()) {
-            setStatus("Only .jar files can be installed");
+            setStatus("Only .jar and .js files can be installed");
             return;
         }
         op("Installing " + jars.size() + " module(s)", () -> {

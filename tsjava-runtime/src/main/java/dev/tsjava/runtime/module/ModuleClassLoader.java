@@ -30,8 +30,8 @@ final class ModuleClassLoader extends URLClassLoader {
     private final ClassLoader qtLoader;
     private final List<ModuleClassLoader> dependencies;
 
-    ModuleClassLoader(String moduleId, URL jar, ClassLoader apiLoader, ClassLoader qtLoader, List<ModuleClassLoader> dependencies) {
-        super("module:" + moduleId, new URL[] {jar}, ClassLoader.getPlatformClassLoader());
+    ModuleClassLoader(String moduleId, URL[] jars, ClassLoader apiLoader, ClassLoader qtLoader, List<ModuleClassLoader> dependencies) {
+        super("module:" + moduleId, jars, ClassLoader.getPlatformClassLoader());
         this.apiLoader = apiLoader;
         this.qtLoader = qtLoader;
         this.dependencies = List.copyOf(dependencies);

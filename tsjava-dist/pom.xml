@@ -47,6 +47,11 @@
             <artifactId>tsjava-qt</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <dependency>
+            <groupId>dev.tsjava</groupId>
+            <artifactId>tsjava-js</artifactId>
+            <version>${project.version}</version>
+        </dependency>
     </dependencies>
 
     <build>
@@ -97,6 +102,19 @@
                                 </artifactItem>
                                 <artifactItem>
                                     <groupId>dev.tsjava</groupId>
+                                    <artifactId>tsjava-js</artifactId>
+                                    <destFileName>tsjava-js.jar</destFileName>
+                                    <outputDirectory>${project.build.directory}/jars/lib/js</outputDirectory>
+                                </artifactItem>
+                                <artifactItem>
+                                    <groupId>org.mozilla</groupId>
+                                    <artifactId>rhino</artifactId>
+                                    <version>${rhino.version}</version>
+                                    <destFileName>rhino.jar</destFileName>
+                                    <outputDirectory>${project.build.directory}/jars/lib/js</outputDirectory>
+                                </artifactItem>
+                                <artifactItem>
+                                    <groupId>dev.tsjava</groupId>
                                     <artifactId>tsjava-example-module</artifactId>
                                     <destFileName>example-module.jar</destFileName>
                                     <outputDirectory>${project.build.directory}/jars/modules</outputDirectory>
@@ -129,6 +147,7 @@
                                 <copy todir="${data.dir}">
                                     <fileset dir="${project.build.directory}/jars"/>
                                 </copy>
+                                <copy file="${project.basedir}/../examples/js/js-example.js" todir="${data.dir}/modules"/>
                                 <copy file="${project.basedir}/../packaging/jvm.options" todir="${data.dir}"/>
                                 <copy file="${project.basedir}/../packaging/package.ini" todir="${stage.dir}">
                                     <filterset>

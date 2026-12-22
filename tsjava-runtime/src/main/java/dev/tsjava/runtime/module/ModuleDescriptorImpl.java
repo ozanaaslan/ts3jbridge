@@ -38,9 +38,52 @@ record ModuleDescriptorImpl(String id, String name, String version, String descr
         return new ModuleDescriptorImpl(id, name, version, description, authors, main, depends, softDepends);
     }
 
-    /** Placeholder for jars whose descriptor could not be read. */
+    /** Main class behind every script, in lib/js/tsjava-js.jar. */
+    static final String SCRIPT_MAIN = "dev.tsjava.js.JsModule";
+
+    private static final Pattern SCRIPT_TAG = Pattern.compile("//\\s*@(\\w+)\\s+(.*)");
+
+    static boolean isScript(java.nio.file.Path file) {
+        return file.getFileName().toString().toLowerCase(java.util.Locale.ROOT).endsWith(".js");
+    }
+
+    /**
+     * Describes a .js module from the comment at its top ({@code // @name Dice}: id, name, version,
+     * description, author, depends, softDepends). Everything is optional; the id defaults to the file name.
+     */
+    static ModuleDescriptorImpl parseScript(String fileName, String source) {
+        Map<String, String> tags = new java.util.HashMap<>();
+        for (String line : source.replace("\uFEFF", "").lines().map(String::strip).toList()) {
+            if (!line.isEmpty() && !line.startsWith("//")) {
+                break;
+            }
+            java.util.regex.Matcher m = SCRIPT_TAG.matcher(line);
+            if (m.matches()) {
+                tags.putIfAbsent(m.group(1), m.group(2).strip());
+            }
+        }
+        String base = fileName.substring(0, fileName.length() - ".js".length());
+        String id = tags.getOrDefault("id", base.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9._-]+", "-").replaceAll("^[._-]+", ""));
+        if (!ID.matcher(id).matches()) {
+            throw new IllegalArgumentException("Invalid module id '" + id + "' (add a line like // @id my-module)");
+        }
+        List<String> depends = words(tags.get("depends"));
+        List<String> softDepends = words(tags.get("softDepends"));
+        if (depends.contains(id) || softDepends.contains(id)) {
+            throw new IllegalArgumentException("Module '" + id + "' depends on itself");
+        }
+        String author = tags.get("author");
+        return new ModuleDescriptorImpl(id, tags.getOrDefault("name", base), tags.getOrDefault("version", "0.0.0"), tags.getOrDefault("description", ""),
+                author == null ? List.of() : List.of(author), SCRIPT_MAIN, depends, softDepends);
+    }
+
+    private static List<String> words(String list) {
+        return list == null || list.isBlank() ? List.of() : List.of(list.strip().split("[\\s,]+"));
+    }
+
+    /** Placeholder for modules whose descriptor could not be read. */
     static ModuleDescriptorImpl broken(String fileName) {
-        String id = fileName.endsWith(".jar") ? fileName.substring(0, fileName.length() - 4) : fileName;
+        String id = fileName.replaceFirst("(?i)\\.(jar|js)$", "");
         return new ModuleDescriptorImpl(id, id, "?", "", List.of(), "", List.of(), List.of());
     }
 

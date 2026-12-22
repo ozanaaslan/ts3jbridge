@@ -25,6 +25,8 @@ import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Consumer;
+import java.util.function.Function;
 
 /** {@link ClientObjects} for one owner. */
 final class QtObjects implements ClientObjects {
@@ -46,6 +48,7 @@ final class QtObjects implements ClientObjects {
     final Owner owner;
     private final List<ClassSubscription> classSubscriptions = new CopyOnWriteArrayList<>();
     private boolean scanning; // UI thread
+    private boolean watchingFocus; // UI thread
 
     QtObjects(QtUiProvider provider, Owner owner) {
         this.provider = provider;
@@ -233,12 +236,30 @@ final class QtObjects implements ClientObjects {
 
     @Override
     public Subscription onSignal(String className, String signal, SignalHandler handler) {
-        ClassSubscription sub = new ClassSubscription(className, signal, handler);
+        return watch(new ClassSubscription(className, signal, o -> Signals.connect(this, o, signal, handler)));
+    }
+
+    @Override
+    public Subscription onObject(String className, Consumer<ClientObject> handler) {
+        return watch(new ClassSubscription(className, "(object)", o -> {
+            try {
+                handler.accept(wrap(o));
+            } catch (Throwable t) {
+                owner.logger.error("onObject handler for {} failed", className, t);
+            }
+            return Signals.Link.NONE;
+        }));
+    }
+
+    private Subscription watch(ClassSubscription sub) {
+        String className = sub.className;
+        String signal = sub.signal;
         classSubscriptions.add(sub);
         onUi(() -> {
             addElement(sub);
             scan(sub);
             scheduleScan();
+            watchFocus();
             return null;
         }).exceptionally(t -> {
             owner.logger.warn("Could not watch {}.{}: {}", className, signal, t.toString());
@@ -249,6 +270,31 @@ final class QtObjects implements ClientObjects {
             sub.dispose(false);
             return null;
         });
+    }
+
+    /** UI thread: a window that opens takes the focus, so look for new objects right then. */
+    private void watchFocus() {
+        if (watchingFocus) {
+            return;
+        }
+        watchingFocus = true;
+        try {
+            Signals.Link link = Signals.connect(this, provider.application(), "focusWindowChanged", e -> scanAll());
+            addElement(shuttingDown -> link.disconnect());
+        } catch (RuntimeException e) {
+            owner.logger.debug("New windows are only noticed by the periodic scan: {}", e.getMessage());
+        }
+    }
+
+    private void scanAll() {
+        if (owner.removed || classSubscriptions.isEmpty()) {
+            return;
+        }
+        List<QObject> all = allObjects();
+        refreshKnownClasses(all);
+        for (ClassSubscription sub : classSubscriptions) {
+            sub.scan(all);
+        }
     }
 
     private void scheduleScan() {
@@ -328,15 +374,15 @@ final class QtObjects implements ClientObjects {
     private final class ClassSubscription implements Element {
         final String className;
         final String signal;
-        final SignalHandler handler;
+        final Function<QObject, Signals.Link> linker;
         final Map<QObject, Signals.Link> links = new IdentityHashMap<>();
         boolean disposed;
         boolean warned;
 
-        ClassSubscription(String className, String signal, SignalHandler handler) {
+        ClassSubscription(String className, String signal, Function<QObject, Signals.Link> linker) {
             this.className = className;
             this.signal = signal;
-            this.handler = handler;
+            this.linker = linker;
         }
 
         void scan(List<QObject> all) {
@@ -347,7 +393,7 @@ final class QtObjects implements ClientObjects {
             for (QObject o : all) {
                 if (!links.containsKey(o) && !o.isDisposed() && inheritsKnown(o, className)) {
                     try {
-                        links.put(o, Signals.connect(QtObjects.this, o, signal, handler));
+                        links.put(o, linker.apply(o));
                         owner.logger.debug("Watching {}.{} on {}", className, signal, o.metaObject().className());
                     } catch (RuntimeException e) {
                         links.put(o, Signals.Link.NONE); // do not retry every second

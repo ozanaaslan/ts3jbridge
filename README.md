@@ -1,7 +1,7 @@
 # TSJava – Java modules for the TeamSpeak 3 client
 
 A TeamSpeak 3 client plugin (plugin API 26) that embeds a Java runtime and
-loads Java modules (`.jar` files) from a folder, on Windows, Linux and macOS.
+loads modules from a folder, written in Java (`.jar`) or JavaScript (a single `.js` file), on Windows, Linux and macOS.
 
 ## Layout
 
@@ -14,6 +14,7 @@ loads Java modules (`.jar` files) from a folder, on Windows, Linux and macOS.
 | `tsjava-codegen/` | The generator: reads the SDK headers, writes all `*/generated/` folders on every Maven build |
 | `tsjava-api/` | The API module authors compile against (`provided` scope); `src/generated` holds SDK enums, `Ts3Functions` and the events |
 | `tsjava-runtime/` | Bootstrap, module manager, event bus, `/tsjava` commands |
+| `tsjava-js/` | Runs `.js` modules with Mozilla Rhino (MPL 2.0); `examples/js/` has an example |
 | `tsjava-example-module/` | Hello-world module, also a template |
 | `tsjava-dist/`, `packaging/` | Builds the `.ts3_plugin` installer with a trimmed Java 25 (LTS) runtime |
 | `ts3client-pluginsdk-26/` | TeamSpeak plugin SDK headers |
@@ -26,7 +27,7 @@ plugins/
 └─ tsjava/
    ├─ jre-<platform>/   bundled Java runtime
    ├─ lib/              tsjava-api.jar, tsjava-runtime.jar
-   ├─ modules/          ← drop module jars here
+   ├─ modules/          ← drop .jar and .js modules here
    ├─ config/<module>/  per-module data folder
    ├─ logs/             latest.log (Java), native.log (plugin)
    └─ jvm.options       JVM flags, optional java.home override
@@ -141,6 +142,20 @@ Each module gets its own class loader (it can bundle its own libraries), sees
 only `dev.tsjava.api.*` from the runtime, and everything it registers is
 removed when it is disabled.
 
+### Right-click menus, hotkeys and the info panel
+
+`hooks()` adds to the places where TeamSpeak itself asks plugins for entries:
+
+```java
+hooks().clientMenu("Say hi", client -> client.sendMessage("Hi!"));
+hooks().channelMenu("Join quietly", Channel::join);
+hooks().hotkey("panic", "Mute everything", this::muteAll);   // the user binds a key in the hotkey settings
+hooks().clientInfo(client -> "Seen " + visits(client) + " times");
+```
+
+Register menus and hotkeys in `onEnable()`: TeamSpeak reads them once when it loads the plugin, so
+entries added while it is running appear after the next start.
+
 ### The TeamSpeak window
 
 `ui()` puts Swing content and actions into the client: menus (`menu("Tools")`, `addMenu`),
@@ -169,6 +184,10 @@ ui().objects().onSignal(KnownObjects.SERVER_VIEW_MANAGER, KnownObjects.SERVER_ST
         e -> logger().info("Server {} has status {}", e.longArg(0), e.intArg(1)));
 ```
 
+`ui().objects().onObject("QDialog", dialog -> ...)` calls you for every object of a class, including ones
+that appear later. `/tsjava survey` records all classes, signals and slots of the running client (names
+only, no contents) to `logs/client-survey.txt`.
+
 To find out what exists, open the module manager's **Client objects** tab, select an object, click
 **Watch signals** and do something in TeamSpeak; **Copy Java** gives you the matching code. These
 objects are internals of the client and can change with a TeamSpeak update.
@@ -182,6 +201,42 @@ cover (`describe()` prints the widget tree). Inside TeamSpeak, QtJambi has two t
 - Never pass a lambda to `QTimer.singleShot`. When it fires, it crashes the client. Schedule on
   a Java thread, then post back to the UI thread with `withQt`.
 
+## JavaScript modules
+
+A module can be one `.js` file. Save this as `modules/hello.js` and press *Reload* in the module
+manager (or drop the file onto its window):
+
+```js
+command("dice", (msg, sides = 6) => `You rolled ${1 + Math.floor(Math.random() * sides)}`);
+on("poke", e => show(`${e.fromName} poked you: ${e.message}`));
+```
+
+An optional comment at the top describes it: `// @name`, `@version`, `@author`, `@description`,
+`@id`, `@depends`. [js-example.js](examples/js/js-example.js) shows more.
+
+| Function | What it does |
+|---|---|
+| `show(...)`, `log(...)` | Print to your chat (only you see it) / to the log |
+| `command(name, fn)` | `!name a b` in a chat calls `fn(msg, "a", "b")`. Only you can use it, and returned text is shown only to you. With `command(name, {everyone: true}, fn)` others can use it too and get the answer as a message |
+| `on(event, fn)` | `message`, `join`, `leave`, `move`, `poke`, `talk`, `connect`, `disconnect`, or any SDK event by class name, e.g. `on("ServerErrorEvent", ...)` |
+| `every(seconds, fn)`, `after(seconds, fn)`, `onStop(fn)` | Timers and cleanup |
+| `clientMenu`, `channelMenu`, `menu`, `button`, `hotkey(id, description, fn)` | Entries in right-click menus, the Plugins menu, the toolbar and the hotkey settings |
+| `clientInfo(fn)`, `channelInfo(fn)`, `serverInfo(fn)` | Returned text appears in the info panel |
+| `onSignal(class, signal, fn)`, `onObject(class, fn)` | The client's own Qt objects, see above |
+| `store.get(key, fallback)`, `store.set(key, value)` | Values that survive a restart |
+| `server`, `servers`, `me`, `sdk`, `ui`, `module` | The current server, all server tabs, yourself, and the Java API |
+
+- Values are properties (`msg.from.nickname`, `server.clients`), actions are calls
+  (`msg.reply("hi")`, `me.moveTo(channel)`). Lists are arrays.
+- `on`, `command`, `every` and most others return an object with `stop()`.
+- Handlers run one at a time on the script's own thread and are stopped after 10 seconds, so a script
+  cannot freeze TeamSpeak. They also cannot cancel events; that needs a Java module.
+- Errors appear in your chat with file and line.
+- Rhino does not know `class`, `async`/`await`, `for (const ...)` (use `let`), rest parameters
+  and `f(...list)`.
+- A script has the same rights as a Java module, including access to files through Java classes.
+  Only install scripts you trust.
+
 ## In TeamSpeak
 
-`/tsjava help`, `/tsjava list`, `/tsjava info <module>`, `/tsjava reload`, `/tsjava diag`.
+`/tsjava help`, `/tsjava list`, `/tsjava info <module>`, `/tsjava reload`, `/tsjava survey`, `/tsjava diag`.

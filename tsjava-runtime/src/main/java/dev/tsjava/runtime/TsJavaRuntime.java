@@ -3,6 +3,8 @@ package dev.tsjava.runtime;
 import dev.tsjava.api.log.Logger;
 import dev.tsjava.runtime.command.CommandDispatcher;
 import dev.tsjava.runtime.event.EventBusImpl;
+import dev.tsjava.runtime.hook.ClientSurvey;
+import dev.tsjava.runtime.hook.HookRegistry;
 import dev.tsjava.runtime.internal.NativeCallbacks;
 import dev.tsjava.runtime.internal.TeamSpeakImpl;
 import dev.tsjava.runtime.log.RuntimeLog;
@@ -41,6 +43,8 @@ public final class TsJavaRuntime {
     private final CommandDispatcher commands;
     private final UiProvider ui;
     private final Ui runtimeUi;
+    private final HookRegistry hooks;
+    private final ClientSurvey survey;
     private final ExecutorService moduleOps = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "tsjava-modules");
         t.setDaemon(true);
@@ -71,6 +75,8 @@ public final class TsJavaRuntime {
         this.eventBus = new EventBusImpl();
         this.ui = QtLayer.load(this.baseDir, logger);
         this.runtimeUi = ui.forOwner("tsjava", logger);
+        this.hooks = new HookRegistry(teamSpeak, eventBus.view("tsjava", logger));
+        this.survey = new ClientSurvey(runtimeUi.objects(), logsDir.resolve("client-survey.txt"), logger);
         this.modules = new ModuleManager(modulesDir, configDir, log, eventBus, teamSpeak, new ModuleManager.UiHooks() {
             @Override
             public Ui forModule(String id, Logger moduleLogger) {
@@ -78,7 +84,13 @@ public final class TsJavaRuntime {
             }
 
             @Override
+            public dev.tsjava.api.hook.Hooks hooks(String id, Logger moduleLogger) {
+                return hooks.forOwner(id, moduleLogger);
+            }
+
+            @Override
             public void removeOwner(String id) {
+                hooks.removeOwner(id);
                 ui.removeOwner(id);
             }
 
@@ -120,6 +132,8 @@ public final class TsJavaRuntime {
     }
 
     void shutdown() {
+        hooks.close();
+        survey.stop();
         moduleOps.shutdownNow();
         try {
             moduleOps.awaitTermination(3, TimeUnit.SECONDS);
@@ -175,6 +189,14 @@ public final class TsJavaRuntime {
                 logger.error("{} failed", what, t);
             }
         });
+    }
+
+    public HookRegistry hooks() {
+        return hooks;
+    }
+
+    public ClientSurvey survey() {
+        return survey;
     }
 
     public UiProvider ui() {

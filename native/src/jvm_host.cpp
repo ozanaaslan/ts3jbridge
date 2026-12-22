@@ -321,8 +321,11 @@ bool JvmHost::bootstrap(JNIEnv* env, const std::string& baseDir, std::string& er
     jmethodID startId = env->GetStaticMethodID(bootstrap_, "start", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Z");
     midShutdown_ = env->GetStaticMethodID(bootstrap_, "shutdown", "()V");
     midProcessCommand_ = env->GetStaticMethodID(callbacks_, "processCommand", "(J[B)Z");
+    midMenuItems_ = env->GetStaticMethodID(callbacks_, "menuItems", "([B)[B");
+    midHotkeys_ = env->GetStaticMethodID(callbacks_, "hotkeys", "()[B");
+    midInfoData_ = env->GetStaticMethodID(callbacks_, "infoData", "(JJI)[B");
     midExceptionCtor_ = env->GetMethodID(exception_, "<init>", "(ILjava/lang/String;Ljava/lang/String;)V");
-    if (!startId || !midShutdown_ || !midProcessCommand_ || !midExceptionCtor_) {
+    if (!startId || !midShutdown_ || !midProcessCommand_ || !midMenuItems_ || !midHotkeys_ || !midInfoData_ || !midExceptionCtor_) {
         jni::checkAndLogException(env, "bootstrap");
         error = "tsjava-runtime.jar does not match this plugin version";
         return false;
@@ -420,6 +423,40 @@ bool JvmHost::processCommand(std::uint64_t sch, const char* command) {
     bool failed = jni::checkAndLogException(env, "processCommand");
     env->PopLocalFrame(nullptr);
     return failed || handled == JNI_TRUE;
+}
+
+// Calls a static Java method returning UTF-8 bytes. If text is set, it is passed as the only argument.
+std::string JvmHost::callForText(jmethodID method, const char* what, const char* text, const jvalue* args) {
+    if (!running_.load()) return {};
+    inFlight_.fetch_add(1);
+    struct Done {
+        std::atomic<int>& n;
+        ~Done() { n.fetch_sub(1); }
+    } done{inFlight_};
+    JNIEnv* env = attach();
+    if (!env || env->PushLocalFrame(16) != JNI_OK) return {};
+    jvalue textArg{};
+    if (text) {
+        textArg.l = jni::newBytes(env, text);
+        args = &textArg;
+    }
+    auto bytes = static_cast<jbyteArray>(env->CallStaticObjectMethodA(callbacks_, method, args));
+    std::string result;
+    if (!jni::checkAndLogException(env, what) && bytes) result = jni::toStdString(env, bytes);
+    env->PopLocalFrame(nullptr);
+    return result;
+}
+
+std::string JvmHost::menuItems(const char* pluginId) { return callForText(midMenuItems_, "menuItems", pluginId ? pluginId : "", nullptr); }
+
+std::string JvmHost::hotkeys() { return callForText(midHotkeys_, "hotkeys", nullptr, nullptr); }
+
+std::string JvmHost::infoData(std::uint64_t sch, std::uint64_t id, int type) {
+    jvalue args[3];
+    args[0].j = static_cast<jlong>(sch);
+    args[1].j = static_cast<jlong>(id);
+    args[2].i = static_cast<jint>(type);
+    return callForText(midInfoData_, "infoData", nullptr, args);
 }
 
 }  // namespace tsjava

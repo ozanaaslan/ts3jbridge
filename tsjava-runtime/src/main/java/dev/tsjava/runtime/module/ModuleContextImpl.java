@@ -12,7 +12,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 record ModuleContextImpl(ModuleDescriptor descriptor, Logger logger, EventBus events, TeamSpeak teamSpeak, Path configRoot,
-                         ModuleRegistry modules, dev.tsjava.api.ui.Ui ui) implements ModuleContext {
+                         ModuleRegistry modules, dev.tsjava.api.ui.Ui ui, dev.tsjava.api.hook.Hooks hooks) implements ModuleContext {
 
     @Override
     public Path dataFolder() {

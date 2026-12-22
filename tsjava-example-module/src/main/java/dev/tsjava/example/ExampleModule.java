@@ -66,6 +66,14 @@ public final class ExampleModule extends Module {
         ui().clientAction("Connections", "Disconnect from Current").onTriggered(() -> note("You clicked Disconnect"));
         ui().whenReady(() -> logger().info("TeamSpeak UI ready, Qt layer available: {}", ui().isAvailable()));
 
+        // The client's own extension points: right-click menus, hotkeys, info panel
+        hooks().clientMenu("Example: who is this?", c -> show(c.nickname() + " is in " + c.channel().name() + ", client ID " + c.id()));
+        hooks().channelMenu("Example: about this channel", c -> show(String.join(" / ", c.path()) + ": " + c.clients().size() + " clients you can see"));
+        hooks().hotkey("hello", "Example module: say hello", () -> show("Hello from your hotkey"));
+        hooks().clientInfo(c -> "Client ID " + c.id() + (c.isTalking() ? ", talking" : ""));
+        hooks().channelInfo(c -> "Path: " + String.join(" / ", c.path()).replace("[", "\\["));
+        ui().objects().onObject("QDialog", d -> logger().info("Dialog opened: {} \"{}\"", d.className(), d.objectName()));
+
         // 4) Client internals beyond the plugin SDK: signals, slots and properties by name
         ui().objects().onSignal(KnownObjects.SERVER_VIEW_MANAGER, KnownObjects.CURRENT_SERVER_VIEW_CHANGED,
                 e -> note("Server tab switched (client signal): " + e.arg(0)));

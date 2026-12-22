@@ -11,6 +11,7 @@ import dev.tsjava.runtime.event.EventBusImpl;
 import dev.tsjava.runtime.log.RuntimeLog;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.URL;
 import java.lang.reflect.InvocationTargetException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -54,6 +55,8 @@ public final class ModuleManager implements ModuleRegistry {
     /** UI integration: per-module {@link Ui}, cleanup, and the QtJambi loader for modules using raw Qt. */
     public interface UiHooks {
         Ui forModule(String id, Logger logger);
+
+        dev.tsjava.api.hook.Hooks hooks(String id, Logger logger);
 
         void removeOwner(String id);
 
@@ -182,13 +185,16 @@ public final class ModuleManager implements ModuleRegistry {
     }
 
     /**
-     * Copies a module jar into the modules folder and enables it. A module with the same id is
+     * Copies a module (jar or script) into the modules folder and enables it. A module with the same id is
      * stopped and replaced. Returns the module id.
      */
     public synchronized String install(Path jar) throws IOException {
         ModuleDescriptorImpl descriptor = readDescriptor(jar);
         String id = descriptor.id();
         ModuleEntry existing = (ModuleEntry) find(id).orElse(null);
+        if (existing != null && ModuleDescriptorImpl.isScript(existing.file) != ModuleDescriptorImpl.isScript(jar)) {
+            throw new IOException("the module '" + id + "' already exists as " + existing.file.getFileName() + "; remove it first");
+        }
         List<ModuleEntry> dependents = existing == null ? List.of() : enabledDependents(id);
         for (ModuleEntry d : dependents) {
             stop(d, ModuleState.DISABLED, null);
@@ -196,11 +202,9 @@ public final class ModuleManager implements ModuleRegistry {
         Path target = modulesDir.resolve(jar.getFileName().toString());
         if (existing != null) {
             stop(existing, ModuleState.DISABLED, null);
-            if (!existing.file.equals(target)) {
-                target = existing.file;
-            }
+            target = existing.file;
         } else if (Files.exists(target)) {
-            target = modulesDir.resolve(id + ".jar");
+            target = modulesDir.resolve(id + (ModuleDescriptorImpl.isScript(jar) ? ".js" : ".jar"));
         }
         if (!jar.toAbsolutePath().normalize().equals(target.toAbsolutePath().normalize())) {
             Files.copy(jar, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
@@ -295,7 +299,7 @@ public final class ModuleManager implements ModuleRegistry {
             fresh = new ModuleEntry(readDescriptor(e.file), e.file);
         } catch (Exception ex) {
             fresh = new ModuleEntry(e.descriptor, e.file);
-            fresh.fail("Invalid " + ModuleDescriptorImpl.FILE_NAME + ": " + ex.getMessage());
+            fresh.fail(invalid(e.file, ex));
         }
         int index = entries.indexOf(e);
         if (index >= 0) {
@@ -385,7 +389,7 @@ public final class ModuleManager implements ModuleRegistry {
     private List<ModuleEntry> discover() {
         List<Path> jars;
         try (Stream<Path> files = Files.list(modulesDir)) {
-            jars = files.filter(p -> p.getFileName().toString().toLowerCase().endsWith(".jar")).filter(Files::isRegularFile).sorted().toList();
+            jars = files.filter(ModuleManager::isModuleFile).filter(Files::isRegularFile).sorted().toList();
         } catch (IOException e) {
             logger.error("Cannot list {}", modulesDir, e);
             return List.of();
@@ -399,7 +403,7 @@ public final class ModuleManager implements ModuleRegistry {
                 entry = new ModuleEntry(readDescriptor(jar), jar);
             } catch (Exception e) {
                 entry = new ModuleEntry(ModuleDescriptorImpl.broken(jar.getFileName().toString()), jar);
-                entry.fail("Invalid " + ModuleDescriptorImpl.FILE_NAME + ": " + e.getMessage());
+                entry.fail(invalid(jar, e));
             }
             ModuleEntry existing = byId.putIfAbsent(entry.descriptor.id(), entry);
             if (existing != null && entry.state != ModuleState.FAILED) {
@@ -410,7 +414,36 @@ public final class ModuleManager implements ModuleRegistry {
         return result;
     }
 
+    /** A Java module (.jar) or a script (.js). */
+    public static boolean isModuleFile(Path file) {
+        return file.getFileName().toString().toLowerCase(java.util.Locale.ROOT).endsWith(".jar") || ModuleDescriptorImpl.isScript(file);
+    }
+
+    private static String invalid(Path file, Exception e) {
+        return (ModuleDescriptorImpl.isScript(file) ? "Cannot read the script: " : "Invalid " + ModuleDescriptorImpl.FILE_NAME + ": ") + e.getMessage();
+    }
+
+    /** The jars a module is loaded from. A script runs on the shared JavaScript layer, in a class loader of its own. */
+    private URL[] classPath(ModuleEntry e) throws IOException {
+        if (!ModuleDescriptorImpl.isScript(e.file)) {
+            return new URL[] {e.file.toUri().toURL()};
+        }
+        Path js = modulesDir.resolveSibling("lib").resolve("js");
+        URL[] urls = new URL[2];
+        int i = 0;
+        for (String jar : List.of("tsjava-js.jar", "rhino.jar")) {
+            if (!Files.isRegularFile(js.resolve(jar))) {
+                throw new IOException("JavaScript support is not installed (missing lib/js/" + jar + ")");
+            }
+            urls[i++] = js.resolve(jar).toUri().toURL();
+        }
+        return urls;
+    }
+
     private static ModuleDescriptorImpl readDescriptor(Path jar) throws IOException {
+        if (ModuleDescriptorImpl.isScript(jar)) {
+            return ModuleDescriptorImpl.parseScript(jar.getFileName().toString(), Files.readString(jar));
+        }
         try (JarFile file = new JarFile(jar.toFile())) {
             ZipEntry entry = file.getEntry(ModuleDescriptorImpl.FILE_NAME);
             if (entry == null) {
@@ -541,14 +574,15 @@ public final class ModuleManager implements ModuleRegistry {
             for (String dep : concat(e.descriptor.depends(), e.descriptor.softDepends())) {
                 find(dep).map(m -> ((ModuleEntry) m).loader).ifPresent(depLoaders::add);
             }
-            e.loader = new ModuleClassLoader(id, e.file.toUri().toURL(), apiLoader, ui.qtLoader(), depLoaders);
+            e.loader = new ModuleClassLoader(id, classPath(e), apiLoader, ui.qtLoader(), depLoaders);
             Class<?> mainClass = Class.forName(e.descriptor.mainClass(), true, e.loader);
             if (!Module.class.isAssignableFrom(mainClass)) {
                 throw new IllegalArgumentException(e.descriptor.mainClass() + " does not extend " + Module.class.getName());
             }
             Module module = (Module) mainClass.getDeclaredConstructor().newInstance();
             e.events = eventBus.view(id, moduleLogger);
-            module.initialize(new ModuleContextImpl(e.descriptor, moduleLogger, e.events, teamSpeak, configDir, this, ui.forModule(id, moduleLogger)));
+            module.initialize(new ModuleContextImpl(e.descriptor, moduleLogger, e.events, teamSpeak, configDir, this, ui.forModule(id, moduleLogger),
+                    ui.hooks(id, moduleLogger)));
             e.instance = module;
             runStep(e, Module::onLoad);
             e.state = ModuleState.LOADED;

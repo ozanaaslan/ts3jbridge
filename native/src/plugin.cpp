@@ -7,6 +7,7 @@
 #include <cstring>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "jvm_host.hpp"
 #include "log.hpp"
@@ -113,8 +114,9 @@ TSJAVA_EXPORT void ts3plugin_freeMemory(void* data) { std::free(data); }
 TSJAVA_EXPORT int ts3plugin_requestAutoload() { return 0; }
 
 // ---- Plugins menu ---------------------------------------------------------
-// Fixed entries under Plugins > TSJava Module Bridge. They work even when the
-// Qt UI layer is unavailable; the IDs are part of the native/Java contract
+// Fixed entries under Plugins > TSJava Module Bridge, plus the right-click menu
+// entries of the modules (IDs from 1000, HookRegistry). The fixed ones work even
+// when the Qt UI layer is unavailable; their IDs are part of the native/Java contract
 // (dev.tsjava.runtime.TsJavaRuntime#onPluginMenu).
 
 namespace {
@@ -125,13 +127,68 @@ PluginMenuItem* newMenuItem(PluginMenuType type, int id, const char* text) {
     std::strncpy(item->text, text, PLUGIN_MENU_BUFSZ - 1);
     return item;
 }
+
+// Splits "a TAB b TAB c LF ..." into rows of fields.
+std::vector<std::vector<std::string>> parseRows(const std::string& text) {
+    std::vector<std::vector<std::string>> rows;
+    std::vector<std::string> row(1);
+    for (char c : text) {
+        if (c == '\n') {
+            rows.push_back(row);
+            row.assign(1, std::string());
+        } else if (c == '\t') {
+            row.emplace_back();
+        } else {
+            row.back() += c;
+        }
+    }
+    return rows;
+}
 }  // namespace
 
+// Called after ts3plugin_init, i.e. when the modules are enabled.
 TSJAVA_EXPORT void ts3plugin_initMenus(struct PluginMenuItem*** menuItems, char** menuIcon) {
-    constexpr int kCount = 2;
-    *menuItems = static_cast<PluginMenuItem**>(std::calloc(kCount + 1, sizeof(PluginMenuItem*)));
-    (*menuItems)[0] = newMenuItem(PLUGIN_MENU_TYPE_GLOBAL, 1, "Module Manager\xE2\x80\xA6");
-    (*menuItems)[1] = newMenuItem(PLUGIN_MENU_TYPE_GLOBAL, 2, "Reload all modules");
-    (*menuItems)[kCount] = nullptr;
+    std::vector<PluginMenuItem*> items;
+    items.push_back(newMenuItem(PLUGIN_MENU_TYPE_GLOBAL, 1, "Module Manager\xE2\x80\xA6"));
+    items.push_back(newMenuItem(PLUGIN_MENU_TYPE_GLOBAL, 2, "Reload all modules"));
+    if (g_host) {
+        for (const auto& row : parseRows(g_host->menuItems(g_pluginId))) {
+            if (row.size() == 3) items.push_back(newMenuItem(static_cast<PluginMenuType>(std::atoi(row[0].c_str())), std::atoi(row[1].c_str()), row[2].c_str()));
+        }
+    }
+    *menuItems = static_cast<PluginMenuItem**>(std::calloc(items.size() + 1, sizeof(PluginMenuItem*)));
+    std::memcpy(*menuItems, items.data(), items.size() * sizeof(PluginMenuItem*));
     *menuIcon = nullptr;
+    tsjava::log::info("Menu entries: " + std::to_string(items.size()));
+}
+
+// ---- Hotkeys ----------------------------------------------------------------
+
+TSJAVA_EXPORT void ts3plugin_initHotkeys(struct PluginHotkey*** hotkeys) {
+    std::vector<PluginHotkey*> keys;
+    if (g_host) {
+        for (const auto& row : parseRows(g_host->hotkeys())) {
+            if (row.size() != 2) continue;
+            auto* key = static_cast<PluginHotkey*>(std::calloc(1, sizeof(PluginHotkey)));
+            std::strncpy(key->keyword, row[0].c_str(), PLUGIN_HOTKEY_BUFSZ - 1);
+            std::strncpy(key->description, row[1].c_str(), PLUGIN_HOTKEY_BUFSZ - 1);
+            keys.push_back(key);
+        }
+    }
+    *hotkeys = static_cast<PluginHotkey**>(std::calloc(keys.size() + 1, sizeof(PluginHotkey*)));
+    if (!keys.empty()) std::memcpy(*hotkeys, keys.data(), keys.size() * sizeof(PluginHotkey*));
+    tsjava::log::info("Hotkeys: " + std::to_string(keys.size()));
+}
+
+// ---- Info panel ---------------------------------------------------------------
+
+TSJAVA_EXPORT const char* ts3plugin_infoTitle() { return "Java modules"; }
+
+TSJAVA_EXPORT void ts3plugin_infoData(uint64 serverConnectionHandlerID, uint64 id, enum PluginItemType type, char** data) {
+    *data = nullptr;  // nothing to show
+    if (!g_host) return;
+    const std::string text = g_host->infoData(serverConnectionHandlerID, id, static_cast<int>(type));
+    if (text.empty()) return;
+    *data = static_cast<char*>(std::malloc(text.size() + 1));  // freed through ts3plugin_freeMemory
+    if (*data) std::memcpy(*data, text.c_str(), text.size() + 1);
 }
