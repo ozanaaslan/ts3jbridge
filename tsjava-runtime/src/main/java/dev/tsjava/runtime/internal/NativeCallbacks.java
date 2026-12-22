@@ -1,0 +1,72 @@
+package dev.tsjava.runtime.internal;
+
+import dev.tsjava.api.event.Event;
+import dev.tsjava.api.event.sdk.UserLoggingMessageEvent;
+import dev.tsjava.runtime.Bootstrap;
+import dev.tsjava.runtime.TsJavaRuntime;
+import dev.tsjava.runtime.event.EventBusImpl;
+import java.util.Map;
+
+/**
+ * Hand-written TeamSpeak -> Java entry points (commands) and the shared
+ * dispatch used by the generated {@link NativeEvents}. Nothing may throw back
+ * into native code.
+ */
+public final class NativeCallbacks {
+
+    private static final boolean[] gateState = new boolean[512];
+
+    private NativeCallbacks() {}
+
+    /** @return true if the command was handled */
+    public static boolean processCommand(long connectionId, byte[] command) {
+        TsJavaRuntime rt = Bootstrap.runtime();
+        if (rt == null) {
+            return false;
+        }
+        try {
+            return rt.commands().handle(connectionId, NativeBridge.string(command));
+        } catch (Throwable t) {
+            rt.logger().error("Command failed: {}", NativeBridge.string(command), t);
+            return true;
+        }
+    }
+
+    /** Posts an event from a native callback and returns it (for cancellation and in/out values). */
+    static <T extends Event> T post(T event) {
+        TsJavaRuntime rt = Bootstrap.runtime();
+        if (rt == null || isOwnLogLine(event)) {
+            return event;
+        }
+        try {
+            rt.eventBus().post(event);
+        } catch (Throwable t) {
+            rt.logger().error("Dispatching {} failed", event.eventName(), t);
+        }
+        return event;
+    }
+
+    /** Our own log lines must not come back as events (a handler that logs would loop). */
+    private static boolean isOwnLogLine(Event event) {
+        return event instanceof UserLoggingMessageEvent log && log.logChannel() != null && log.logChannel().startsWith("tsjava");
+    }
+
+    /**
+     * Turns opt-in native callbacks on or off depending on whether any
+     * handler listens for them. Called whenever handlers change.
+     */
+    public static synchronized void updateGates(EventBusImpl bus) {
+        for (Map.Entry<Class<? extends Event>, Integer> gate : NativeEvents.GATED.entrySet()) {
+            int index = gate.getValue();
+            boolean enabled = bus.hasOptInHandler(gate.getKey());
+            if (gateState[index] != enabled) {
+                try {
+                    NativeBridge.setGate(index, enabled);
+                    gateState[index] = enabled;
+                } catch (LinkageError e) {
+                    return; // natives not bound (shutting down / tests)
+                }
+            }
+        }
+    }
+}

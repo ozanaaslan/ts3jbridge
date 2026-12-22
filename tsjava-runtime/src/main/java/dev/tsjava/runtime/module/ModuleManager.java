@@ -1,0 +1,664 @@
+package dev.tsjava.runtime.module;
+
+import dev.tsjava.api.TeamSpeak;
+import dev.tsjava.api.log.Logger;
+import dev.tsjava.api.module.Module;
+import dev.tsjava.api.module.ModuleInfo;
+import dev.tsjava.api.module.ModuleRegistry;
+import dev.tsjava.api.module.ModuleState;
+import dev.tsjava.api.ui.Ui;
+import dev.tsjava.runtime.event.EventBusImpl;
+import dev.tsjava.runtime.log.RuntimeLog;
+import java.io.IOException;
+import java.io.InputStream;
+import java.lang.reflect.InvocationTargetException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.jar.JarFile;
+import java.util.stream.Stream;
+import java.util.zip.ZipEntry;
+
+/**
+ * Discovers module jars in {@code tsjava/modules}, orders them by
+ * dependencies and drives their lifecycle.
+ */
+public final class ModuleManager implements ModuleRegistry {
+
+    @FunctionalInterface
+    interface LifecycleStep {
+        void run(Module module) throws Exception;
+    }
+
+    private final Path modulesDir;
+    private final Path configDir;
+    private final RuntimeLog log;
+    private final Logger logger;
+    private final EventBusImpl eventBus;
+    private final TeamSpeak teamSpeak;
+    private final UiHooks ui;
+    private final ClassLoader apiLoader = Module.class.getClassLoader();
+    private final Path disabledFile;
+    private final Set<String> disabledIds = new java.util.TreeSet<>();
+    private final List<Runnable> changeListeners = new CopyOnWriteArrayList<>();
+
+    /** UI integration: per-module {@link Ui}, cleanup, and the QtJambi loader for modules using raw Qt. */
+    public interface UiHooks {
+        Ui forModule(String id, Logger logger);
+
+        void removeOwner(String id);
+
+        ClassLoader qtLoader();
+    }
+
+    /** In enable order; failed modules at the end. */
+    private final List<ModuleEntry> entries = new CopyOnWriteArrayList<>();
+
+    public ModuleManager(Path modulesDir, Path configDir, RuntimeLog log, EventBusImpl eventBus, TeamSpeak teamSpeak, UiHooks ui) {
+        this.ui = ui;
+        this.disabledFile = configDir.resolve("disabled-modules.txt");
+        readDisabled();
+        this.modulesDir = modulesDir;
+        this.configDir = configDir;
+        this.log = log;
+        this.logger = log.logger("tsjava:modules");
+        this.eventBus = eventBus;
+        this.teamSpeak = teamSpeak;
+    }
+
+    // ---- lifecycle ------------------------------------------------------
+
+    public synchronized void loadAndEnableAll() {
+        List<ModuleEntry> discovered = discover();
+        for (ModuleEntry e : discovered) {
+            if (e.state == ModuleState.DISCOVERED && disabledIds.contains(e.descriptor.id())) {
+                e.state = ModuleState.DISABLED;
+            }
+        }
+        List<ModuleEntry> ordered = order(discovered);
+        entries.clear();
+        entries.addAll(ordered);
+        for (ModuleEntry e : discovered) {
+            if (!ordered.contains(e)) {
+                entries.add(e);
+            }
+        }
+        ordered.forEach(this::load);
+        ordered.forEach(this::enable);
+
+        long enabled = entries.stream().filter(e -> e.state == ModuleState.ENABLED).count();
+        logger.info("{} of {} module(s) enabled", enabled, entries.size());
+        for (ModuleEntry e : entries) {
+            if (e.state == ModuleState.FAILED) {
+                logger.warn("Module {} ({}) failed: {}", e.descriptor.id(), e.file.getFileName(), e.failure);
+            }
+        }
+        fireChanged();
+    }
+
+    public synchronized void disableAll() {
+        List<ModuleEntry> reversed = new ArrayList<>(sortByDependencies(entries));
+        java.util.Collections.reverse(reversed);
+        for (ModuleEntry e : reversed) {
+            stop(e, ModuleState.DISABLED, null);
+        }
+        for (ModuleEntry e : entries) {
+            cleanup(e);
+        }
+        fireChanged();
+    }
+
+    /** Disables everything, rescans the modules folder and starts again. */
+    public synchronized void reloadAll() {
+        disableAll();
+        loadAndEnableAll();
+    }
+
+    // ---- single-module operations (module manager window, commands) -----
+
+    /** Called after any change of module states. */
+    public void addChangeListener(Runnable listener) {
+        changeListeners.add(listener);
+    }
+
+    private void fireChanged() {
+        for (Runnable r : changeListeners) {
+            try {
+                r.run();
+            } catch (Throwable t) {
+                logger.warn("Module change listener failed", t);
+            }
+        }
+    }
+
+    public synchronized boolean isDisabled(String id) {
+        return disabledIds.contains(id);
+    }
+
+    /** Enables a module (and the modules it needs) and clears its "disabled" mark. */
+    public synchronized void enable(String id) {
+        setDisabled(id, false);
+        enableWithDependencies(id, new HashSet<>());
+        retryDependents(id);
+        fireChanged();
+    }
+
+    /** Disables a module, and first the enabled modules that depend on it. Remembered across restarts. */
+    public synchronized void disable(String id) {
+        ModuleEntry e = entry(id);
+        setDisabled(id, true);
+        for (ModuleEntry d : enabledDependents(id)) {
+            stop(d, ModuleState.FAILED, "Dependency '" + id + "' is disabled");
+        }
+        stop(e, ModuleState.DISABLED, null);
+        fireChanged();
+    }
+
+    /** Stops a module and its enabled dependents, re-reads their jars and starts them again. */
+    public synchronized void reload(String id) {
+        ModuleEntry e = entry(id);
+        List<ModuleEntry> dependents = enabledDependents(id);
+        for (ModuleEntry d : dependents) {
+            stop(d, ModuleState.DISABLED, null);
+        }
+        stop(e, ModuleState.DISABLED, null);
+        if (!disabledIds.contains(id)) {
+            enableWithDependencies(id, new HashSet<>());
+        }
+        java.util.Collections.reverse(dependents);
+        for (ModuleEntry d : dependents) {
+            enableWithDependencies(d.descriptor.id(), new HashSet<>());
+        }
+        fireChanged();
+    }
+
+    /**
+     * Copies a module jar into the modules folder and enables it. A module with the same id is
+     * stopped and replaced. Returns the module id.
+     */
+    public synchronized String install(Path jar) throws IOException {
+        ModuleDescriptorImpl descriptor = readDescriptor(jar);
+        String id = descriptor.id();
+        ModuleEntry existing = (ModuleEntry) find(id).orElse(null);
+        List<ModuleEntry> dependents = existing == null ? List.of() : enabledDependents(id);
+        for (ModuleEntry d : dependents) {
+            stop(d, ModuleState.DISABLED, null);
+        }
+        Path target = modulesDir.resolve(jar.getFileName().toString());
+        if (existing != null) {
+            stop(existing, ModuleState.DISABLED, null);
+            if (!existing.file.equals(target)) {
+                target = existing.file;
+            }
+        } else if (Files.exists(target)) {
+            target = modulesDir.resolve(id + ".jar");
+        }
+        if (!jar.toAbsolutePath().normalize().equals(target.toAbsolutePath().normalize())) {
+            Files.copy(jar, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        }
+        if (existing == null) {
+            entries.add(new ModuleEntry(descriptor, target));
+        }
+        setDisabled(id, false);
+        enableWithDependencies(id, new HashSet<>());
+        java.util.Collections.reverse(dependents);
+        for (ModuleEntry d : dependents) {
+            enableWithDependencies(d.descriptor.id(), new HashSet<>());
+        }
+        retryDependents(id);
+        logger.info("Installed {} from {}", id, jar.getFileName());
+        fireChanged();
+        return id;
+    }
+
+    /** Stops a module and deletes its jar. */
+    public synchronized void remove(String id) throws IOException {
+        ModuleEntry e = entry(id);
+        for (ModuleEntry d : enabledDependents(id)) {
+            stop(d, ModuleState.FAILED, "Missing dependency '" + id + "'");
+        }
+        stop(e, ModuleState.DISABLED, null);
+        cleanup(e);
+        Files.deleteIfExists(e.file);
+        entries.remove(e);
+        setDisabled(id, false);
+        logger.info("Removed {} ({})", id, e.file.getFileName());
+        fireChanged();
+    }
+
+    /** Picks up jars added to the modules folder since the last scan (without touching running modules). */
+    public synchronized List<String> scanForNew() {
+        Set<Path> known = new HashSet<>();
+        entries.forEach(e -> known.add(e.file.toAbsolutePath().normalize()));
+        List<String> added = new ArrayList<>();
+        for (ModuleEntry e : discover()) {
+            if (known.contains(e.file.toAbsolutePath().normalize()) || find(e.descriptor.id()).isPresent()) {
+                continue;
+            }
+            entries.add(e);
+            added.add(e.descriptor.id());
+            if (e.state == ModuleState.DISCOVERED && !disabledIds.contains(e.descriptor.id())) {
+                enableWithDependencies(e.descriptor.id(), new HashSet<>());
+            } else if (disabledIds.contains(e.descriptor.id())) {
+                e.state = ModuleState.DISABLED;
+            }
+        }
+        if (!added.isEmpty()) {
+            fireChanged();
+        }
+        return added;
+    }
+
+    private ModuleEntry entry(String id) {
+        return (ModuleEntry) find(id).orElseThrow(() -> new IllegalArgumentException("No module '" + id + "'"));
+    }
+
+    /** Re-reads the jar of a stopped module and starts it, after its hard dependencies. */
+    private void enableWithDependencies(String id, Set<String> visiting) {
+        ModuleEntry e = entry(id);
+        if (e.state == ModuleState.ENABLED || !visiting.add(id)) {
+            return;
+        }
+        ModuleEntry fresh = refresh(e);
+        if (fresh.state == ModuleState.FAILED) {
+            return;
+        }
+        for (String dep : fresh.descriptor.depends()) {
+            if (find(dep).isEmpty()) {
+                fresh.fail("Missing dependency '" + dep + "'");
+                return;
+            }
+            if (disabledIds.contains(dep)) {
+                fresh.fail("Dependency '" + dep + "' is disabled");
+                return;
+            }
+            enableWithDependencies(dep, visiting);
+        }
+        load(fresh);
+        enable(fresh);
+    }
+
+    /** Replaces a stopped entry with a fresh one read from its jar (picks up a changed jar). */
+    private ModuleEntry refresh(ModuleEntry e) {
+        cleanup(e);
+        ModuleEntry fresh;
+        try {
+            fresh = new ModuleEntry(readDescriptor(e.file), e.file);
+        } catch (Exception ex) {
+            fresh = new ModuleEntry(e.descriptor, e.file);
+            fresh.fail("Invalid " + ModuleDescriptorImpl.FILE_NAME + ": " + ex.getMessage());
+        }
+        int index = entries.indexOf(e);
+        if (index >= 0) {
+            entries.set(index, fresh);
+        } else {
+            entries.add(fresh);
+        }
+        return fresh;
+    }
+
+    /** Modules that failed because {@code id} was missing or disabled get another chance. */
+    private void retryDependents(String id) {
+        for (ModuleEntry d : List.copyOf(entries)) {
+            if (d.state == ModuleState.FAILED && d.descriptor.depends().contains(id) && !disabledIds.contains(d.descriptor.id())) {
+                enableWithDependencies(d.descriptor.id(), new HashSet<>());
+            }
+        }
+    }
+
+    /** Enabled modules that (transitively) hard-depend on {@code id}, dependents of dependents first. */
+    private List<ModuleEntry> enabledDependents(String id) {
+        List<ModuleEntry> out = new ArrayList<>();
+        Set<String> targets = new HashSet<>(Set.of(id));
+        boolean grew;
+        do {
+            grew = false;
+            for (ModuleEntry e : entries) {
+                if (e.state == ModuleState.ENABLED && !targets.contains(e.descriptor.id())
+                        && e.descriptor.depends().stream().anyMatch(targets::contains)) {
+                    targets.add(e.descriptor.id());
+                    out.add(e);
+                    grew = true;
+                }
+            }
+        } while (grew);
+        java.util.Collections.reverse(out);
+        return out;
+    }
+
+    /** Runs onDisable if enabled, releases everything, and sets the given state. */
+    private void stop(ModuleEntry e, ModuleState newState, String reason) {
+        if (e.state == ModuleState.ENABLED) {
+            try {
+                runStep(e, Module::onDisable);
+                logger.info("Disabled {}", e.descriptor.id());
+            } catch (Throwable t) {
+                logger.error("Error while disabling {}", e.descriptor.id(), unwrap(t));
+            }
+        }
+        cleanup(e);
+        if (newState == ModuleState.FAILED) {
+            e.fail(reason);
+        } else {
+            e.state = newState;
+            e.failure = null;
+        }
+    }
+
+    private void setDisabled(String id, boolean disabled) {
+        boolean changed = disabled ? disabledIds.add(id) : disabledIds.remove(id);
+        if (changed) {
+            try {
+                Files.createDirectories(disabledFile.getParent());
+                Files.write(disabledFile, disabledIds, StandardCharsets.UTF_8);
+            } catch (IOException ex) {
+                logger.warn("Could not save {}", disabledFile, ex);
+            }
+        }
+    }
+
+    private void readDisabled() {
+        try {
+            if (Files.exists(disabledFile)) {
+                for (String line : Files.readAllLines(disabledFile, StandardCharsets.UTF_8)) {
+                    if (!line.isBlank()) {
+                        disabledIds.add(line.strip());
+                    }
+                }
+            }
+        } catch (IOException ex) {
+            logger.warn("Could not read {}", disabledFile, ex);
+        }
+    }
+
+    // ---- discovery & ordering ------------------------------------------
+
+    private List<ModuleEntry> discover() {
+        List<Path> jars;
+        try (Stream<Path> files = Files.list(modulesDir)) {
+            jars = files.filter(p -> p.getFileName().toString().toLowerCase().endsWith(".jar")).filter(Files::isRegularFile).sorted().toList();
+        } catch (IOException e) {
+            logger.error("Cannot list {}", modulesDir, e);
+            return List.of();
+        }
+
+        List<ModuleEntry> result = new ArrayList<>();
+        Map<String, ModuleEntry> byId = new HashMap<>();
+        for (Path jar : jars) {
+            ModuleEntry entry;
+            try {
+                entry = new ModuleEntry(readDescriptor(jar), jar);
+            } catch (Exception e) {
+                entry = new ModuleEntry(ModuleDescriptorImpl.broken(jar.getFileName().toString()), jar);
+                entry.fail("Invalid " + ModuleDescriptorImpl.FILE_NAME + ": " + e.getMessage());
+            }
+            ModuleEntry existing = byId.putIfAbsent(entry.descriptor.id(), entry);
+            if (existing != null && entry.state != ModuleState.FAILED) {
+                entry.fail("Duplicate module id '" + entry.descriptor.id() + "' (also in " + existing.file.getFileName() + ")");
+            }
+            result.add(entry);
+        }
+        return result;
+    }
+
+    private static ModuleDescriptorImpl readDescriptor(Path jar) throws IOException {
+        try (JarFile file = new JarFile(jar.toFile())) {
+            ZipEntry entry = file.getEntry(ModuleDescriptorImpl.FILE_NAME);
+            if (entry == null) {
+                throw new IOException(ModuleDescriptorImpl.FILE_NAME + " not found in jar");
+            }
+            try (InputStream in = file.getInputStream(entry)) {
+                return ModuleDescriptorImpl.parse(new String(in.readAllBytes(), StandardCharsets.UTF_8));
+            }
+        }
+    }
+
+    /**
+     * Dependency order (dependencies first). Modules with missing hard
+     * dependencies or in a dependency cycle are marked failed and left out.
+     */
+    static List<ModuleEntry> order(List<ModuleEntry> discovered) {
+        Map<String, ModuleEntry> byId = new LinkedHashMap<>();
+        for (ModuleEntry e : discovered) {
+            if (e.state != ModuleState.FAILED) {
+                byId.put(e.descriptor.id(), e);
+            }
+        }
+
+        boolean changed;
+        do {
+            changed = false;
+            for (ModuleEntry e : byId.values()) {
+                if (e.state == ModuleState.FAILED || e.state == ModuleState.DISABLED) {
+                    continue;
+                }
+                for (String dep : e.descriptor.depends()) {
+                    ModuleEntry d = byId.get(dep);
+                    if (d == null) {
+                        e.fail("Missing dependency '" + dep + "'");
+                    } else if (d.state == ModuleState.FAILED) {
+                        e.fail("Dependency '" + dep + "' failed");
+                    } else if (d.state == ModuleState.DISABLED && e.state != ModuleState.DISABLED) {
+                        e.fail("Dependency '" + dep + "' is disabled");
+                    } else {
+                        continue;
+                    }
+                    changed = true;
+                    break;
+                }
+            }
+        } while (changed);
+
+        List<ModuleEntry> ordered = new ArrayList<>();
+        Set<ModuleEntry> done = new HashSet<>();
+        List<ModuleEntry> path = new ArrayList<>();
+        for (ModuleEntry e : byId.values()) {
+            visit(e, byId, done, path, ordered);
+        }
+        ordered.removeIf(e -> e.state == ModuleState.FAILED || e.state == ModuleState.DISABLED);
+        return ordered;
+    }
+
+    /** Dependencies first; no state changes. Missing dependencies are ignored, cycles broken arbitrarily. */
+    static List<ModuleEntry> sortByDependencies(List<ModuleEntry> entries) {
+        Map<String, ModuleEntry> byId = new LinkedHashMap<>();
+        entries.forEach(e -> byId.putIfAbsent(e.descriptor.id(), e));
+        List<ModuleEntry> out = new ArrayList<>();
+        Set<ModuleEntry> seen = new HashSet<>();
+        for (ModuleEntry e : byId.values()) {
+            sortVisit(e, byId, seen, out);
+        }
+        return out;
+    }
+
+    private static void sortVisit(ModuleEntry e, Map<String, ModuleEntry> byId, Set<ModuleEntry> seen, List<ModuleEntry> out) {
+        if (!seen.add(e)) {
+            return;
+        }
+        for (String id : concat(e.descriptor.depends(), e.descriptor.softDepends())) {
+            ModuleEntry d = byId.get(id);
+            if (d != null) {
+                sortVisit(d, byId, seen, out);
+            }
+        }
+        out.add(e);
+    }
+
+    private static void visit(ModuleEntry e, Map<String, ModuleEntry> byId, Set<ModuleEntry> done, List<ModuleEntry> path,
+                              List<ModuleEntry> ordered) {
+        if (done.contains(e) || e.state == ModuleState.FAILED) {
+            return;
+        }
+        int idx = path.indexOf(e);
+        if (idx >= 0) {
+            List<ModuleEntry> cycle = path.subList(idx, path.size());
+            StringBuilder sb = new StringBuilder("Dependency cycle: ");
+            cycle.forEach(c -> sb.append(c.descriptor.id()).append(" -> "));
+            sb.append(e.descriptor.id());
+            for (ModuleEntry c : cycle) {
+                c.fail(sb.toString());
+            }
+            return;
+        }
+        path.add(e);
+        List<String> deps = new ArrayList<>(e.descriptor.depends());
+        deps.addAll(e.descriptor.softDepends());
+        for (String id : deps) {
+            ModuleEntry d = byId.get(id);
+            if (d != null) {
+                visit(d, byId, done, path, ordered);
+            }
+        }
+        path.remove(path.size() - 1);
+        done.add(e);
+        ordered.add(e);
+    }
+
+    // ---- per-module steps ---------------------------------------------
+
+    private void load(ModuleEntry e) {
+        if (e.state != ModuleState.DISCOVERED) {
+            return;
+        }
+        String id = e.descriptor.id();
+        Optional<String> missing = e.descriptor.depends().stream().filter(d -> stateOf(d) != ModuleState.LOADED && stateOf(d) != ModuleState.ENABLED).findFirst();
+        if (missing.isPresent()) {
+            e.fail("Dependency '" + missing.get() + "' is not available");
+            return;
+        }
+        Logger moduleLogger = log.logger(id);
+        try {
+            List<ModuleClassLoader> depLoaders = new ArrayList<>();
+            for (String dep : concat(e.descriptor.depends(), e.descriptor.softDepends())) {
+                find(dep).map(m -> ((ModuleEntry) m).loader).ifPresent(depLoaders::add);
+            }
+            e.loader = new ModuleClassLoader(id, e.file.toUri().toURL(), apiLoader, ui.qtLoader(), depLoaders);
+            Class<?> mainClass = Class.forName(e.descriptor.mainClass(), true, e.loader);
+            if (!Module.class.isAssignableFrom(mainClass)) {
+                throw new IllegalArgumentException(e.descriptor.mainClass() + " does not extend " + Module.class.getName());
+            }
+            Module module = (Module) mainClass.getDeclaredConstructor().newInstance();
+            e.events = eventBus.view(id, moduleLogger);
+            module.initialize(new ModuleContextImpl(e.descriptor, moduleLogger, e.events, teamSpeak, configDir, this, ui.forModule(id, moduleLogger)));
+            e.instance = module;
+            runStep(e, Module::onLoad);
+            e.state = ModuleState.LOADED;
+        } catch (Throwable t) {
+            Throwable cause = unwrap(t);
+            moduleLogger.error("Failed to load {}", id, cause);
+            cleanup(e);
+            e.fail("Load failed: " + describe(cause));
+        }
+    }
+
+    private void enable(ModuleEntry e) {
+        if (e.state != ModuleState.LOADED) {
+            return;
+        }
+        String id = e.descriptor.id();
+        Optional<String> missing = e.descriptor.depends().stream().filter(d -> stateOf(d) != ModuleState.ENABLED).findFirst();
+        if (missing.isPresent()) {
+            cleanup(e);
+            e.fail("Dependency '" + missing.get() + "' is not enabled");
+            return;
+        }
+        try {
+            runStep(e, Module::onEnable);
+            e.state = ModuleState.ENABLED;
+            logger.info("Enabled {} {}", id, e.descriptor.version());
+        } catch (Throwable t) {
+            Throwable cause = unwrap(t);
+            log.logger(id).error("Failed to enable {}", id, cause);
+            try {
+                runStep(e, Module::onDisable);
+            } catch (Throwable ignored) {
+                // best effort
+            }
+            cleanup(e);
+            e.fail("Enable failed: " + describe(cause));
+        }
+    }
+
+    /** Runs a lifecycle method with the module's class loader as context class loader. */
+    private static void runStep(ModuleEntry e, LifecycleStep step) throws Exception {
+        Thread thread = Thread.currentThread();
+        ClassLoader previous = thread.getContextClassLoader();
+        thread.setContextClassLoader(e.loader);
+        try {
+            step.run(e.instance);
+        } finally {
+            thread.setContextClassLoader(previous);
+        }
+    }
+
+    private void cleanup(ModuleEntry e) {
+        eventBus.removeOwner(e.descriptor.id());
+        ui.removeOwner(e.descriptor.id());
+        e.events = null;
+        e.instance = null;
+        if (e.loader != null) {
+            try {
+                e.loader.close();
+            } catch (IOException ex) {
+                logger.warn("Could not close class loader of {}", e.descriptor.id(), ex);
+            }
+            e.loader = null;
+        }
+    }
+
+    private ModuleState stateOf(String id) {
+        return find(id).map(ModuleInfo::state).orElse(null);
+    }
+
+    private static Throwable unwrap(Throwable t) {
+        while (t instanceof InvocationTargetException && t.getCause() != null) {
+            t = t.getCause();
+        }
+        return t;
+    }
+
+    private static String describe(Throwable t) {
+        String msg = t.getMessage();
+        return t.getClass().getSimpleName() + (msg != null ? ": " + msg : "");
+    }
+
+    private static List<String> concat(List<String> a, List<String> b) {
+        List<String> out = new ArrayList<>(a);
+        out.addAll(b);
+        return out;
+    }
+
+    // ---- ModuleRegistry ---------------------------------------------------
+
+    @Override
+    public List<ModuleInfo> all() {
+        return List.copyOf(entries);
+    }
+
+    @Override
+    public Optional<ModuleInfo> find(String id) {
+        for (ModuleEntry e : entries) {
+            if (e.descriptor.id().equals(id)) {
+                return Optional.of(e);
+            }
+        }
+        return Optional.empty();
+    }
+
+    public Path modulesDir() {
+        return modulesDir;
+    }
+
+    public int handlerCount(String id) {
+        return eventBus.handlerCount(id);
+    }
+}

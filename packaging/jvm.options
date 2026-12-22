@@ -1,0 +1,23 @@
+# JVM options for the embedded Java runtime, one per line. Lines starting with # are ignored.
+# Changes take effect after restarting TeamSpeak (a JVM can only be configured once per process).
+#
+# Use a specific Java runtime instead of the bundled one:
+# java.home=C:\Program Files\Java\jdk-25
+#
+# Debug logging for modules and the runtime (written to logs/latest.log):
+# -Dtsjava.debug=true
+#
+# Look of Swing panels: auto (system look, or TeamSpeak's colours when its skin differs from the system),
+# system (system look with TeamSpeak's font), teamspeak (always TeamSpeak's colours), keep (TSJava leaves Swing alone),
+# or a look-and-feel class name:
+# -Dtsjava.laf=auto
+#
+# Disable the TeamSpeak UI integration (menus, docks, embedded panels); module windows then open as plain Swing windows:
+# -Dtsjava.qt=false
+#
+# Remote debugging (attach your IDE to port 5005):
+# -agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=127.0.0.1:5005
+
+-Xms16m
+-Xmx512m
+-XX:+UseSerialGC

@@ -1,0 +1,498 @@
+package dev.tsjava.runtime.manager;
+
+import dev.tsjava.api.module.ModuleDescriptor;
+import dev.tsjava.api.module.ModuleInfo;
+import dev.tsjava.api.module.ModuleState;
+import dev.tsjava.runtime.TsJavaRuntime;
+import dev.tsjava.runtime.module.ModuleManager;
+import java.awt.BorderLayout;
+import java.awt.Color;
+import java.awt.Component;
+import java.awt.Desktop;
+import java.awt.Dimension;
+import java.awt.FlowLayout;
+import java.awt.Font;
+import java.awt.datatransfer.DataFlavor;
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import javax.swing.BorderFactory;
+import javax.swing.JButton;
+import javax.swing.JEditorPane;
+import javax.swing.JFileChooser;
+import javax.swing.JLabel;
+import javax.swing.JOptionPane;
+import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JSplitPane;
+import javax.swing.JTabbedPane;
+import javax.swing.JTable;
+import javax.swing.JTextArea;
+import javax.swing.ListSelectionModel;
+import javax.swing.SwingUtilities;
+import javax.swing.Timer;
+import javax.swing.TransferHandler;
+import javax.swing.filechooser.FileNameExtensionFilter;
+import javax.swing.table.AbstractTableModel;
+import javax.swing.table.DefaultTableCellRenderer;
+
+/** The module manager: lists modules and starts, stops, reloads, installs and removes them. */
+public final class ManagerPanel extends JPanel {
+
+    private static final String[] COLUMNS = {"State", "Name", "ID", "Version", "Authors"};
+
+    private final TsJavaRuntime runtime;
+    private final ModuleManager modules;
+    private final ModuleTableModel model = new ModuleTableModel();
+    private final JTable table = new JTable(model);
+    private final JEditorPane details = new JEditorPane("text/html", "");
+    private final JTextArea log = new JTextArea();
+    private final JTabbedPane tabs = new JTabbedPane();
+    private final JLabel status = new JLabel(" ");
+    private final JButton enableButton = new JButton("Disable");
+    private final JButton reloadButton = new JButton("Reload");
+    private final JButton removeButton = new JButton("Remove…");
+    private int busy;
+
+    public ManagerPanel(TsJavaRuntime runtime) {
+        super(new BorderLayout(0, 0));
+        this.runtime = runtime;
+        this.modules = runtime.modules();
+        setPreferredSize(new Dimension(860, 540));
+
+        add(toolBar(), BorderLayout.NORTH);
+
+        table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        table.setRowHeight(table.getRowHeight() + 6);
+        table.setFillsViewportHeight(true);
+        table.setAutoCreateRowSorter(true);
+        table.getColumnModel().getColumn(0).setCellRenderer(new StateRenderer());
+        table.getColumnModel().getColumn(0).setPreferredWidth(90);
+        table.getColumnModel().getColumn(1).setPreferredWidth(200);
+        table.getSelectionModel().addListSelectionListener(e -> {
+            if (!e.getValueIsAdjusting()) {
+                showSelected();
+            }
+        });
+
+        details.setEditable(false);
+        details.putClientProperty(JEditorPane.HONOR_DISPLAY_PROPERTIES, Boolean.TRUE);
+        details.setFont(table.getFont());
+        log.setEditable(false);
+        log.setFont(new Font(Font.MONOSPACED, Font.PLAIN, table.getFont().getSize()));
+
+        JPanel detailPanel = new JPanel(new BorderLayout());
+        detailPanel.add(new JScrollPane(details), BorderLayout.CENTER);
+        JPanel moduleButtons = new JPanel(new FlowLayout(FlowLayout.LEFT));
+        enableButton.addActionListener(e -> toggleSelected());
+        reloadButton.addActionListener(e -> selected().ifPresent(m -> op("Reloading " + id(m), () -> modules.reload(id(m)))));
+        removeButton.addActionListener(e -> removeSelected());
+        moduleButtons.add(enableButton);
+        moduleButtons.add(reloadButton);
+        moduleButtons.add(removeButton);
+        detailPanel.add(moduleButtons, BorderLayout.SOUTH);
+
+        tabs.addTab("Details", detailPanel);
+        tabs.addTab("Log", new JScrollPane(log));
+        tabs.addChangeListener(e -> refreshLog());
+
+        JSplitPane split = new JSplitPane(JSplitPane.VERTICAL_SPLIT, new JScrollPane(table), tabs);
+        split.setResizeWeight(0.5);
+        split.setBorder(null);
+        add(split, BorderLayout.CENTER);
+
+        status.setBorder(BorderFactory.createEmptyBorder(3, 8, 3, 8));
+        add(status, BorderLayout.SOUTH);
+
+        setTransferHandler(new JarDropHandler());
+        table.setTransferHandler(getTransferHandler());
+
+        modules.addChangeListener(() -> SwingUtilities.invokeLater(this::refresh));
+        Timer logTimer = new Timer(2000, e -> {
+            if (isShowing() && tabs.getSelectedIndex() == 1) {
+                refreshLog();
+            }
+        });
+        logTimer.start();
+        refresh();
+        if (model.getRowCount() > 0) {
+            table.setRowSelectionInterval(0, 0);
+        }
+    }
+
+    private JPanel toolBar() {
+        JPanel bar = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 6));
+        JButton install = new JButton("Install module…");
+        install.addActionListener(e -> chooseAndInstall());
+        JButton scan = new JButton("Scan folder");
+        scan.setToolTipText("Start jars that were copied into the modules folder");
+        scan.addActionListener(e -> op("Scanning modules folder", () -> {
+            List<String> added = modules.scanForNew();
+            setStatusLater(added.isEmpty() ? "No new modules found" : "Added: " + String.join(", ", added));
+        }));
+        JButton reloadAll = new JButton("Reload all");
+        reloadAll.addActionListener(e -> op("Reloading all modules", modules::reloadAll));
+        JButton folder = new JButton("Open folder");
+        folder.addActionListener(e -> openFolder(modules.modulesDir()));
+        bar.add(install);
+        bar.add(scan);
+        bar.add(reloadAll);
+        bar.add(folder);
+        bar.add(new JLabel("   Drop .jar files here to install them."));
+        return bar;
+    }
+
+    // ---- actions -----------------------------------------------------------
+
+    /** Called when the look changes (it follows TeamSpeak's skin): re-render the state colours. */
+    @Override
+    public void updateUI() {
+        super.updateUI();
+        if (details != null) {
+            javax.swing.SwingUtilities.invokeLater(this::showSelected);
+        }
+    }
+
+    private void toggleSelected() {
+        selected().ifPresent(m -> {
+            String id = id(m);
+            if (m.state() == ModuleState.ENABLED) {
+                op("Disabling " + id, () -> modules.disable(id));
+            } else {
+                op("Enabling " + id, () -> modules.enable(id));
+            }
+        });
+    }
+
+    private void removeSelected() {
+        selected().ifPresent(m -> {
+            int answer = JOptionPane.showConfirmDialog(this,
+                    "Stop " + m.descriptor().name() + " and delete " + m.file().getFileName() + "?\nThis cannot be undone.",
+                    "Remove module", JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE);
+            if (answer == JOptionPane.OK_OPTION) {
+                op("Removing " + id(m), () -> {
+                    try {
+                        modules.remove(id(m));
+                    } catch (IOException ex) {
+                        throw new IllegalStateException("Could not delete " + m.file() + ": " + ex.getMessage(), ex);
+                    }
+                });
+            }
+        });
+    }
+
+    private void chooseAndInstall() {
+        JFileChooser chooser = new JFileChooser();
+        chooser.setDialogTitle("Install TSJava module");
+        chooser.setFileFilter(new FileNameExtensionFilter("TSJava modules (*.jar)", "jar"));
+        chooser.setMultiSelectionEnabled(true);
+        if (chooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
+            install(List.of(chooser.getSelectedFiles()));
+        }
+    }
+
+    private void install(List<File> files) {
+        List<File> jars = files.stream().filter(f -> f.getName().toLowerCase(Locale.ROOT).endsWith(".jar")).toList();
+        if (jars.isEmpty()) {
+            setStatus("Only .jar files can be installed");
+            return;
+        }
+        op("Installing " + jars.size() + " module(s)", () -> {
+            List<String> done = new ArrayList<>();
+            List<String> failed = new ArrayList<>();
+            for (File f : jars) {
+                try {
+                    done.add(modules.install(f.toPath()));
+                } catch (Exception ex) {
+                    failed.add(f.getName() + " (" + ex.getMessage() + ")");
+                }
+            }
+            setStatusLater((done.isEmpty() ? "" : "Installed: " + String.join(", ", done) + ". ")
+                    + (failed.isEmpty() ? "" : "Not a module: " + String.join(", ", failed)));
+        });
+    }
+
+    /** Runs a module operation on the runtime's module thread and refreshes afterwards. */
+    private void op(String what, Runnable action) {
+        busy++;
+        setStatus(what + "…");
+        updateButtons();
+        runtime.runModuleOp(what, () -> {
+            String result = null;
+            try {
+                action.run();
+            } catch (RuntimeException ex) {
+                result = what + " failed: " + ex.getMessage();
+                throw ex;
+            } finally {
+                String message = result;
+                SwingUtilities.invokeLater(() -> {
+                    busy--;
+                    if (message != null) {
+                        setStatus(message);
+                    } else if (status.getText().endsWith("…")) {
+                        setStatus(what + ": done");
+                    }
+                    refresh();
+                });
+            }
+        });
+    }
+
+    private static void openFolder(Path dir) {
+        try {
+            Desktop.getDesktop().open(dir.toFile());
+        } catch (IOException | UnsupportedOperationException ex) {
+            JOptionPane.showMessageDialog(null, dir.toString(), "Modules folder", JOptionPane.INFORMATION_MESSAGE);
+        }
+    }
+
+    // ---- view --------------------------------------------------------------
+
+    private void refresh() {
+        String selectedId = selected().map(ManagerPanel::id).orElse(null);
+        model.set(modules.all());
+        if (selectedId != null) {
+            for (int row = 0; row < model.getRowCount(); row++) {
+                int viewRow = table.convertRowIndexToView(row);
+                if (id(model.rows.get(row)).equals(selectedId) && viewRow >= 0) {
+                    table.setRowSelectionInterval(viewRow, viewRow);
+                    break;
+                }
+            }
+        }
+        showSelected();
+        long enabled = model.rows.stream().filter(m -> m.state() == ModuleState.ENABLED).count();
+        if (busy == 0 && (status.getText().isBlank() || status.getText().startsWith("Modules:"))) {
+            setStatus("Modules: " + enabled + " enabled / " + model.rows.size() + " installed  ·  " + modules.modulesDir());
+        }
+    }
+
+    private void showSelected() {
+        Optional<ModuleInfo> sel = selected();
+        if (sel.isEmpty()) {
+            details.setText("<html><body style='padding:8px'><i>No module selected.</i></body></html>");
+        } else {
+            details.setText(describe(sel.get()));
+            details.setCaretPosition(0);
+        }
+        refreshLog();
+        updateButtons();
+    }
+
+    private void updateButtons() {
+        Optional<ModuleInfo> sel = selected();
+        boolean has = sel.isPresent() && busy == 0;
+        enableButton.setEnabled(has);
+        reloadButton.setEnabled(has && sel.get().state() == ModuleState.ENABLED);
+        removeButton.setEnabled(has);
+        enableButton.setText(sel.isPresent() && sel.get().state() == ModuleState.ENABLED ? "Disable" : "Enable");
+    }
+
+    private String describe(ModuleInfo m) {
+        ModuleDescriptor d = m.descriptor();
+        StringBuilder sb = new StringBuilder("<html><body style='padding:8px'>");
+        sb.append("<b style='font-size:larger'>").append(esc(d.name())).append("</b> ").append(esc(d.version()));
+        sb.append(" &nbsp;<span style='color:").append(hex(stateColor(m.state()))).append("'>")
+                .append(label(m)).append("</span><br>");
+        if (!d.description().isBlank()) {
+            sb.append("<p>").append(esc(d.description())).append("</p>");
+        }
+        m.failure().ifPresent(f -> sb.append("<p style='color:" + hex(stateColor(ModuleState.FAILED)) + "'><b>Problem:</b> ").append(esc(f)).append("</p>"));
+        sb.append("<table cellpadding='2'>");
+        row(sb, "ID", d.id());
+        row(sb, "Authors", d.authors().isEmpty() ? "-" : String.join(", ", d.authors()));
+        row(sb, "File", m.file().toString());
+        row(sb, "Main class", d.mainClass());
+        row(sb, "Requires", deps(d.depends()));
+        row(sb, "Optional", deps(d.softDepends()));
+        if (m.state() == ModuleState.ENABLED) {
+            row(sb, "Event handlers", String.valueOf(modules.handlerCount(d.id())));
+        }
+        sb.append("</table></body></html>");
+        return sb.toString();
+    }
+
+    private String deps(List<String> ids) {
+        if (ids.isEmpty()) {
+            return "-";
+        }
+        List<String> parts = new ArrayList<>();
+        for (String id : ids) {
+            String state = modules.find(id).map(i -> i.state().name().toLowerCase(Locale.ROOT)).orElse("not installed");
+            parts.add(id + " (" + state + ")");
+        }
+        return String.join(", ", parts);
+    }
+
+    private static void row(StringBuilder sb, String key, String value) {
+        sb.append("<tr><td style='color:gray'>").append(key).append("</td><td>").append(esc(value)).append("</td></tr>");
+    }
+
+    private void refreshLog() {
+        if (tabs.getSelectedIndex() != 1) {
+            return;
+        }
+        String id = selected().map(ManagerPanel::id).orElse(null);
+        Path file = runtime.logsDir().resolve("latest.log");
+        StringBuilder sb = new StringBuilder();
+        try {
+            List<String> lines = Files.readAllLines(file, StandardCharsets.UTF_8);
+            String tag = id == null ? null : "[" + id + "]";
+            boolean inEntry = false;
+            List<String> picked = new ArrayList<>();
+            for (String line : lines) {
+                boolean header = line.length() > 24 && Character.isDigit(line.charAt(0));
+                if (header) {
+                    inEntry = tag == null || line.contains(tag);
+                }
+                if (inEntry) {
+                    picked.add(line);
+                }
+            }
+            for (String line : picked.subList(Math.max(0, picked.size() - 400), picked.size())) {
+                sb.append(line).append('\n');
+            }
+        } catch (IOException ex) {
+            sb.append("Cannot read ").append(file).append(": ").append(ex.getMessage());
+        }
+        if (!sb.toString().equals(log.getText())) {
+            log.setText(sb.toString());
+            log.setCaretPosition(log.getDocument().getLength());
+        }
+    }
+
+    private Optional<ModuleInfo> selected() {
+        int viewRow = table.getSelectedRow();
+        if (viewRow < 0) {
+            return Optional.empty();
+        }
+        int row = table.convertRowIndexToModel(viewRow);
+        return row < model.rows.size() ? Optional.of(model.rows.get(row)) : Optional.empty();
+    }
+
+    private void setStatus(String text) {
+        status.setText(text);
+    }
+
+    private void setStatusLater(String text) {
+        SwingUtilities.invokeLater(() -> setStatus(text));
+    }
+
+    private String label(ModuleInfo m) {
+        if (m.state() == ModuleState.DISABLED && !modules.isDisabled(id(m))) {
+            return "Stopped";
+        }
+        return switch (m.state()) {
+            case ENABLED -> "Enabled";
+            case DISABLED -> "Disabled";
+            case FAILED -> "Failed";
+            case LOADED -> "Loaded";
+            case DISCOVERED -> "Found";
+        };
+    }
+
+    private static Color stateColor(ModuleState state) {
+        return switch (state) {
+            case ENABLED -> new Color(darkTheme() ? 0x81c784 : 0x2e7d32);
+            case FAILED -> new Color(darkTheme() ? 0xef9a9a : 0xc62828);
+            case DISABLED -> Color.GRAY;
+            default -> new Color(darkTheme() ? 0xffb74d : 0xef6c00);
+        };
+    }
+
+    /** Whether the current Swing look (which follows TeamSpeak) has a dark background. */
+    private static boolean darkTheme() {
+        Color bg = javax.swing.UIManager.getColor("Panel.background");
+        return bg != null && (0.2126 * bg.getRed() + 0.7152 * bg.getGreen() + 0.0722 * bg.getBlue()) < 115;
+    }
+
+    private static String hex(Color c) {
+        return String.format("#%02x%02x%02x", c.getRed(), c.getGreen(), c.getBlue());
+    }
+
+    private static String id(ModuleInfo m) {
+        return m.descriptor().id();
+    }
+
+    private static String esc(String s) {
+        return s == null ? "" : s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+    }
+
+    // ---- table -------------------------------------------------------------
+
+    private final class ModuleTableModel extends AbstractTableModel {
+        final List<ModuleInfo> rows = new ArrayList<>();
+
+        void set(List<ModuleInfo> all) {
+            rows.clear();
+            rows.addAll(all);
+            fireTableDataChanged();
+        }
+
+        @Override
+        public int getRowCount() {
+            return rows.size();
+        }
+
+        @Override
+        public int getColumnCount() {
+            return COLUMNS.length;
+        }
+
+        @Override
+        public String getColumnName(int column) {
+            return COLUMNS[column];
+        }
+
+        @Override
+        public Object getValueAt(int row, int column) {
+            ModuleInfo m = rows.get(row);
+            ModuleDescriptor d = m.descriptor();
+            return switch (column) {
+                case 0 -> m;
+                case 1 -> d.name();
+                case 2 -> d.id();
+                case 3 -> d.version();
+                default -> String.join(", ", d.authors());
+            };
+        }
+    }
+
+    private final class StateRenderer extends DefaultTableCellRenderer {
+        @Override
+        public Component getTableCellRendererComponent(JTable t, Object value, boolean selected, boolean focus, int row, int column) {
+            ModuleInfo m = (ModuleInfo) value;
+            super.getTableCellRendererComponent(t, "● " + label(m), selected, focus, row, column);
+            if (!selected) {
+                setForeground(stateColor(m.state()));
+            }
+            return this;
+        }
+    }
+
+    private final class JarDropHandler extends TransferHandler {
+        @Override
+        public boolean canImport(TransferSupport support) {
+            return support.isDataFlavorSupported(DataFlavor.javaFileListFlavor);
+        }
+
+        @Override
+        @SuppressWarnings("unchecked")
+        public boolean importData(TransferSupport support) {
+            try {
+                install((List<File>) support.getTransferable().getTransferData(DataFlavor.javaFileListFlavor));
+                return true;
+            } catch (Exception ex) {
+                setStatus("Drop failed: " + ex.getMessage());
+                return false;
+            }
+        }
+    }
+}

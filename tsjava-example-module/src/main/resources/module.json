@@ -1,0 +1,10 @@
+{
+  "id": "example",
+  "name": "Example Module",
+  "version": "${project.version}",
+  "main": "dev.tsjava.example.ExampleModule",
+  "description": "Logs connection changes and greets you in the chat tab.",
+  "authors": ["tsjava"],
+  "depends": [],
+  "softDepends": []
+}

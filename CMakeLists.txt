@@ -1,0 +1,118 @@
+cmake_minimum_required(VERSION 3.20)
+
+project(tsjava VERSION 0.1.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
+endif()
+
+# ---------------------------------------------------------------------------
+# JNI headers. Only the headers are needed: the JVM library is loaded at
+# runtime (dlopen / LoadLibrary), so the plugin never links against it.
+# ---------------------------------------------------------------------------
+find_package(JNI QUIET)
+if(NOT JAVA_INCLUDE_PATH OR NOT JAVA_INCLUDE_PATH2)
+    message(FATAL_ERROR
+        "JNI headers not found. Set JAVA_HOME to a JDK (21 or newer), "
+        "or pass -DJAVA_HOME=<path to JDK> to CMake.")
+endif()
+
+set(TS3_PLUGIN_SDK_DIR "${CMAKE_CURRENT_SOURCE_DIR}/ts3client-pluginsdk-26"
+    CACHE PATH "TeamSpeak 3 client plugin SDK (API 26)")
+
+# ---------------------------------------------------------------------------
+# Platform-specific plugin file name, following the TS3 convention so one
+# .ts3_plugin package can carry all platforms.
+# ---------------------------------------------------------------------------
+if(WIN32)
+    set(TSJAVA_PLATFORM "win64")
+    set(TSJAVA_PLATFORM_SOURCES native/platform/win/platform_win.cpp)
+elseif(APPLE)
+    set(TSJAVA_PLATFORM "mac")
+    set(TSJAVA_PLATFORM_SOURCES native/platform/posix/platform_posix.cpp)
+    if(NOT CMAKE_OSX_ARCHITECTURES)
+        # Universal binary: works whether the TS3 client runs as x86_64
+        # (Rosetta) or arm64.
+        set(CMAKE_OSX_ARCHITECTURES "x86_64;arm64" CACHE STRING "" FORCE)
+    endif()
+    set(CMAKE_OSX_DEPLOYMENT_TARGET "10.15" CACHE STRING "")
+else()
+    set(TSJAVA_PLATFORM "linux_amd64")
+    set(TSJAVA_PLATFORM_SOURCES native/platform/posix/platform_posix.cpp)
+endif()
+
+add_library(tsjava SHARED
+    native/src/plugin.cpp
+    native/src/jvm_host.cpp
+    native/src/jni_util.cpp
+    native/src/natives.cpp
+    native/src/log.cpp
+    native/src/gen_support.cpp
+    native/generated/callbacks.gen.cpp
+    native/generated/functions.gen.cpp
+    ${TSJAVA_PLATFORM_SOURCES}
+)
+
+target_include_directories(tsjava PRIVATE
+    native/src
+    native/platform
+    ${TS3_PLUGIN_SDK_DIR}/include
+    ${JAVA_INCLUDE_PATH}
+    ${JAVA_INCLUDE_PATH2}
+)
+
+target_compile_definitions(tsjava PRIVATE
+    TSJAVA_VERSION="${PROJECT_VERSION}"
+    TSJAVA_PLATFORM="${TSJAVA_PLATFORM}"
+)
+
+set_target_properties(tsjava PROPERTIES
+    OUTPUT_NAME "tsjava_${TSJAVA_PLATFORM}"
+    PREFIX ""
+    CXX_VISIBILITY_PRESET hidden
+    VISIBILITY_INLINES_HIDDEN ON
+    # Same output folder for every generator/config, so packaging can find it.
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/out$<0:>"
+    LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/out$<0:>"
+)
+
+# Test harness: loads the plugin like the TS3 client, with fake client
+# functions (run it against tsjava-dist/target/stage/plugins/...).
+option(TSJAVA_BUILD_HARNESS "Build the plugin test harness" ON)
+if(TSJAVA_BUILD_HARNESS)
+    add_executable(tsjava_harness native/test/harness.cpp)
+    target_include_directories(tsjava_harness PRIVATE native/src ${TS3_PLUGIN_SDK_DIR}/include)
+    set_target_properties(tsjava_harness PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/out$<0:>")
+    if(MINGW)
+        target_compile_options(tsjava_harness PRIVATE -mcrtdll=ucrt)
+        target_link_options(tsjava_harness PRIVATE -mcrtdll=ucrt -static)
+    elseif(UNIX)
+        target_link_libraries(tsjava_harness PRIVATE dl)
+    endif()
+endif()
+
+if(MSVC)
+    target_compile_options(tsjava PRIVATE /W4 /utf-8)
+    target_compile_definitions(tsjava PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX WIN32_LEAN_AND_MEAN)
+    # Static CRT: the DLL has no VC++ redistributable dependency.
+    set_property(TARGET tsjava PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+else()
+    target_compile_options(tsjava PRIVATE -Wall -Wextra -Wno-unused-parameter)
+    if(WIN32)
+        # MinGW: no libstdc++/libgcc/winpthread DLLs next to the plugin.
+        target_compile_definitions(tsjava PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+        # CLion's bundled MinGW ships winpthread built against UCRT, so the
+        # whole DLL uses UCRT (part of Windows 10+).
+        target_compile_options(tsjava PRIVATE -mcrtdll=ucrt)
+        target_link_options(tsjava PRIVATE -mcrtdll=ucrt -static)
+    elseif(APPLE)
+        target_link_libraries(tsjava PRIVATE dl pthread)
+    else()
+        target_link_libraries(tsjava PRIVATE dl pthread)
+        target_link_options(tsjava PRIVATE -Wl,--no-undefined)
+    endif()
+endif()
