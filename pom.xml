@@ -29,6 +29,7 @@
         <module>tsjava-noise-cancelling</module>
         <module>tsjava-spotify</module>
         <module>tsjava-soundboard</module>
+        <module>tsjava-subtitles</module>
         <module>tsjava-effects</module>
         <module>tsjava-voice-changer</module>
     </modules>
