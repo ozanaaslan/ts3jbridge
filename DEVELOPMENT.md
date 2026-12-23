@@ -81,6 +81,9 @@ and publish it on GitHub. The version itself is set in the `pom.xml` files and `
 }
 ```
 
+`"autostart": false` (in scripts `// @autostart false`) keeps a module off until the user enables it once.
+The examples use it.
+
 ```java
 public final class MyModule extends Module {
     @Override
@@ -173,6 +176,9 @@ toolbar buttons, docks, separate windows, and panels embedded in sections of the
 ```java
 ui().menu("Tools").addAction("Say hello", () -> show("Hello"));
 ui().addToolBarButton("Java", "Show my panel", this::togglePanel);
+ui().microphoneMenu().addCheck("Noise cancelling", true, on -> { });   // arrow at the "mute microphone" button
+ui().speakerMenu().addCheck("Subtitles", true, on -> { });         // below TeamSpeak's entries at the speaker button
+ui().bubble(client).setText("hello");                                // floats next to somebody in the channel tree; remove() takes it away
 ui().embed(Section.CHAT_TABS, Placement.TAB, MyPanel::new).setTitle("Java");
 Panel dock = ui().dock("My panel", DockArea.RIGHT, MyPanel::new);
 dock.onClosed(() -> logger().info("closed by the user"));
@@ -180,7 +186,7 @@ dock.onClosed(() -> logger().info("closed by the user"));
 
 Swing content follows TeamSpeak's colours and font, including dark skins and Windows high
 contrast, and restyles live when the skin changes (`-Dtsjava.laf` in `jvm.options` overrides this).
-The module manager is under **Plugins → TSJava Module Bridge → Module Manager…**.
+The module manager is under **Plugins → TSJava Module Bridge → Module Manager…**. If it is not shown properly, **Refresh** (F5) builds it anew; the same menu has **Refresh Module Manager** in case the window stays empty.
 
 `ui().objects()` reaches the client's own Qt objects by class name: listen to their signals, read
 properties, call their slots. This covers things the plugin SDK does not report:
@@ -203,11 +209,14 @@ audio().microphone(block -> { short[] s = block.samples(); /* change in place */
 
 // Others as you hear them
 audio().voices(Effects::telephone);
+audio().listen((client, block) -> { });   // hear each voice without changing it; copy the samples and return at once
 audio().voice(client, Effects.volume(0.3));
 
 // Only you hear this / everybody in your channel hears this
 audio().play(server, dataFolder().resolve("bell.wav"), false);
-audio().speak(server, AudioClip.load(dataFolder().resolve("horn.wav")));
+AudioClip horn = AudioClip.load(dataFolder().resolve("horn.wav")).cut(0, 1.5).volume(0.5);
+audio().speak(server, horn);
+audio().play(server, horn);
 
 // Voices come from different directions
 audio().space(server).circle(server.currentChannel().clients(), 2);
@@ -305,7 +314,7 @@ on("poke", e => show(`${e.fromName} poked you: ${e.message}`));
 ```
 
 An optional comment at the top describes it: `// @name`, `@version`, `@author`, `@description`,
-`@id`, `@depends`. [js-example.js](examples/js/js-example.js), [client-tweaks.js](examples/js/client-tweaks.js), [voice-fun.js](examples/js/voice-fun.js), [widgets.js](examples/js/widgets.js), [actions.js](examples/js/actions.js) and [greeter.js](examples/js/greeter.js) show more.
+`@id`, `@depends`, `@autostart`. [js-example.js](examples/js/js-example.js), [client-tweaks.js](examples/js/client-tweaks.js), [voice-fun.js](examples/js/voice-fun.js), [widgets.js](examples/js/widgets.js), [actions.js](examples/js/actions.js) and [greeter.js](examples/js/greeter.js) show more.
 
 | Function | What it does |
 |---|---|

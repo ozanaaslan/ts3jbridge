@@ -57,6 +57,25 @@ class EventBusImplTest {
         assertEquals(List.of("monitor"), calls);
     }
 
+    @Test
+    void aHandlerThatAlwaysFailsDoesNotFloodTheLog() {
+        List<String> lines = new ArrayList<>();
+        dev.tsjava.api.log.Logger logger = (dev.tsjava.api.log.Logger) java.lang.reflect.Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[] {dev.tsjava.api.log.Logger.class}, (p, method, args) -> {
+                    lines.add(args[0] + " " + java.util.Arrays.deepToString(args));
+                    return null;
+                });
+        EventBusImpl.Failures failures = new EventBusImpl.Failures();
+        long minute = 60_000_000_000L;
+        for (int i = 0; i < 500; i++) {
+            failures.report(logger, "Sound", new IllegalStateException("bug"), i);
+        }
+        assertEquals(4, lines.size(), lines.toString());
+        failures.report(logger, "Sound", new IllegalStateException("bug"), minute);
+        assertEquals(6, lines.size(), lines.toString());
+        assertTrue(lines.get(4).contains("497"), lines.get(4));
+    }
+
     public static class Listener {
         final List<String> calls = new ArrayList<>();
 

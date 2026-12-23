@@ -2,6 +2,7 @@
 // @version     1.0.0
 // @author      TSJava
 // @description Small panels in the info area. Move and hide them with Plugins > Edit widgets.
+// @autostart   false
 
 // A widget is a function that says what to show. After a click it is called again.
 let rolled = "Good luck!";

@@ -38,7 +38,13 @@ public final class CommandDispatcher {
             }
             case "enable" -> moduleOp(args, "enable", runtime.modules()::enable);
             case "disable" -> moduleOp(args, "disable", runtime.modules()::disable);
-            case "manager", "gui" -> runtime.openManager();
+            case "manager", "gui" -> {
+                if (args.contains("refresh")) {
+                    runtime.refreshManager();
+                } else {
+                    runtime.openManager();
+                }
+            }
             case "ui" -> runtime.ui().forOwner("tsjava", runtime.logger()).describe().thenAccept(tree -> {
                 runtime.logger().info("Main window:\n{}", tree);
                 print("Main window outline written to tsjava/logs/latest.log (" + tree.lines().count() + " lines). UI: " + runtime.ui().describe());
@@ -57,7 +63,7 @@ public final class CommandDispatcher {
         print("[b]TSJava commands[/b]\n"
                 + "/tsjava list - installed modules\n"
                 + "/tsjava info <module> - details of a module\n"
-                + "/tsjava manager - open the module manager window\n"
+                + "/tsjava manager [refresh] - open the module manager window, or build it anew\n"
                 + "/tsjava reload [module] - reload one module, or all modules from the modules folder\n"
                 + "/tsjava enable|disable <module> - start or stop a module (remembered across restarts)\n"
                 + "/tsjava ui - write an outline of the client window to the log (for UI hooks)\n"
@@ -68,7 +74,7 @@ public final class CommandDispatcher {
     private void list() {
         List<ModuleInfo> modules = runtime.modules().all();
         if (modules.isEmpty()) {
-            print("No modules installed. Put module .jar files into " + runtime.modulesDir() + " and run /tsjava reload.");
+            print("No modules installed. Put modules (.jar or .js files) into " + runtime.modulesDir() + " and run /tsjava reload.");
             return;
         }
         StringBuilder sb = new StringBuilder("[b]Modules (" + modules.size() + ")[/b]");
@@ -112,8 +118,11 @@ public final class CommandDispatcher {
 
     private void reload() {
         print("Reloading modules...");
-        runtime.modules().reloadAll();
-        list();
+        // Not on TeamSpeak's thread: stopping modules can take a while.
+        runtime.runModuleOp("Reload all modules", () -> {
+            runtime.modules().reloadAll();
+            list();
+        });
     }
 
     private void diag() {

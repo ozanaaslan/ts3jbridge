@@ -105,6 +105,13 @@ class ClientObjectsTest {
             layout.addWidget(w);
         }
         window.setCentralWidget(content);
+        io.qt.widgets.QToolBar bar = window.addToolBar("Main");
+        bar.addAction("Abwesend").setCheckable(true); // a client in another language: found by its place
+        bar.widgetForAction(bar.actions().get(0)).setObjectName("AwayButton");
+        bar.addAction("Mikrofon aktivieren");
+        bar.addAction("Mikrofon stumm").setCheckable(true);
+        bar.addAction("Lautsprecher stumm").setCheckable(true);
+        bar.widgetForAction(bar.actions().get(3)).setObjectName("SpeakerMuteButton");
         window.show();
 
         provider = QtUiProvider.create(LOGGER, new SwingUiProvider("test"), ClientObjectsTest.class.getClassLoader());
@@ -165,6 +172,57 @@ class ClientObjectsTest {
         LOG.clear();
         clicks[0] = 0;
         objects = provider.forOwner("module", LOGGER).objects();
+    }
+
+    @Test
+    void microphoneMenuIsSharedAndGoesAway() throws Exception {
+        io.qt.widgets.QToolBar bar = window.findChild(io.qt.widgets.QToolBar.class);
+        var mute = (io.qt.widgets.QToolButton) bar.widgetForAction(bar.actions().get(2));
+        var before = mute.popupMode();
+        List<Boolean> seen = new ArrayList<>();
+        var tick = provider.forOwner("a", LOGGER).microphoneMenu().addCheck("Noise", true, seen::add);
+        provider.forOwner("b", LOGGER).microphoneMenu().addAction("Other", () -> { });
+        pump(() -> mute.menu() != null && mute.menu().actions().size() == 2);
+        var entry = mute.menu().actions().get(0);
+        assertTrue(entry.isChecked());
+        entry.trigger();
+        pump(() -> seen.equals(List.of(false)));
+        assertFalse(entry.isChecked());
+        tick.setText("Noise!"); // must not bring the old tick back
+        pump(() -> entry.text().equals("Noise!"));
+        assertFalse(entry.isChecked());
+        tick.setChecked(true);
+        pump(entry::isChecked);
+        assertEquals(List.of(false), seen, "only clicks are reported");
+        assertFalse(mute.isChecked(), "the microphone itself is left alone");
+        provider.removeOwner("a");
+        pump(() -> mute.menu().actions().size() == 1);
+        provider.removeOwner("b");
+        pump(() -> mute.menu() == null);
+        assertEquals(before, mute.popupMode());
+    }
+
+    @Test
+    void speakerMenuOfTeamSpeakIsKept() throws Exception {
+        var speaker = window.findChild(io.qt.widgets.QToolButton.class, "SpeakerMuteButton");
+        var own = new io.qt.widgets.QMenu(window); // TeamSpeak has one here
+        own.addAction("Default");
+        speaker.setMenu(own);
+        provider.forOwner("a", LOGGER).speakerMenu().addCheck("Subtitles", true, on -> { });
+        pump(() -> own.actions().size() == 2);
+        assertEquals("Subtitles", own.actions().get(1).text());
+        provider.removeOwner("a");
+        pump(() -> own.actions().size() == 1);
+        assertEquals(own, speaker.menu());
+        speaker.setMenu(null);
+    }
+
+    @Test
+    void nameIsFoundInTheTextOfARow() {
+        assertTrue(Bubbles.contains("[Admin] Anna", "Anna"));
+        assertTrue(Bubbles.contains("Annabell & Anna", "Anna"));
+        assertFalse(Bubbles.contains("Annabell", "Anna"));
+        assertFalse(Bubbles.contains("Lobby", "Anna"));
     }
 
     @AfterEach
@@ -314,6 +372,10 @@ class ClientObjectsTest {
         widgets.add("a", "A", s -> dev.tsjava.api.widget.Element.button("n" + n[0], () -> n[0]++));
         widgets.add("b", "B", s -> dev.tsjava.api.widget.Element.column(
                 dev.tsjava.api.widget.Element.input("name", t -> typed[0] = t), dev.tsjava.api.widget.Element.text("typed " + typed[0])));
+        String[] picked = {"two"};
+        var lists = widgets.add("c", "C", s -> dev.tsjava.api.widget.Element.row(
+                dev.tsjava.api.widget.Element.choice(List.of("one", "two", "three"), picked[0], v -> picked[0] = v),
+                dev.tsjava.api.widget.Element.choice(List.of("me"), "me", null)));
 
         QWidget parent = new QWidget();
         parent.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen);
@@ -341,6 +403,16 @@ class ClientObjectsTest {
         Thread.sleep(100);
         QCoreApplication.processEvents();
         assertEquals("half typed", board.findChild(QLineEdit.class).text());
+
+        // Drop-down lists
+        List<io.qt.widgets.QComboBox> combos = board.findChildren(io.qt.widgets.QComboBox.class);
+        assertEquals(List.of("two", "me"), combos.stream().map(io.qt.widgets.QComboBox::currentText).toList());
+        assertEquals(List.of(true, false), combos.stream().map(QWidget::isEnabled).toList());
+        combos.get(0).textActivated.emit("three");
+        pump(() -> combos.get(0).currentText().equals("three"));
+        assertEquals("three", picked[0]);
+        lists.remove();
+        pump(() -> board.findChildren(QWidget.class, "TsjavaWidget").stream().filter(QWidget::isVisible).count() == 2);
 
         // Moving A below B
         board.setEditing(true);

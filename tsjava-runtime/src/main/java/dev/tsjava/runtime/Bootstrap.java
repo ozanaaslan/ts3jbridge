@@ -21,6 +21,9 @@ public final class Bootstrap {
         if (System.getProperty("sun.java2d.d3d") == null) {
             System.setProperty("sun.java2d.d3d", "false");
         }
+        if (System.getProperty("sun.awt.noerasebackground") == null) {
+            System.setProperty("sun.awt.noerasebackground", "true"); // no empty panels while a window changes its size
+        }
     }
 
     /** @return true if the runtime started; on false the native side reports the error. */

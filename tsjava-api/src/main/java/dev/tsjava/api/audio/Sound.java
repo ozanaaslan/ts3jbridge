@@ -6,4 +6,7 @@ public interface Sound {
     void stop();
 
     void setPaused(boolean paused);
+
+    /** False as soon as the sound is over or stopped. A file that TeamSpeak plays itself counts until it is stopped. */
+    boolean isPlaying();
 }

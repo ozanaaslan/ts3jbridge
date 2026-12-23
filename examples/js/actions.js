@@ -1,6 +1,7 @@
 // @name        Actions
 // @version     1.0.0
 // @description Asks the server for things and shows its answers
+// @autostart   false
 
 // !groups          all server groups
 command("groups", () => {

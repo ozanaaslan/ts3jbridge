@@ -48,6 +48,11 @@ final class PeersImpl implements Peers {
     }
 
     @Override
+    public Action<Void> sendToChannel(Server server, String text) {
+        return send(server, text, PluginTargetMode.CURRENT_CHANNEL);
+    }
+
+    @Override
     public Action<Void> sendToServer(Server server, String text) {
         return send(server, text, PluginTargetMode.SERVER);
     }

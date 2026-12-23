@@ -1,6 +1,7 @@
 package dev.tsjava.runtime.ui;
 
 import dev.tsjava.api.event.Subscription;
+import dev.tsjava.api.ui.Bubble;
 import dev.tsjava.api.ui.ClientAction;
 import dev.tsjava.api.ui.ClassInfo;
 import dev.tsjava.api.ui.ClientObject;
@@ -118,6 +119,11 @@ public final class NoOp {
         }
 
         @Override
+        public UiAction addCheck(String text, boolean checked, java.util.function.Consumer<Boolean> onChange) {
+            return ACTION;
+        }
+
+        @Override
         public UiAction insertAction(String beforeText, String text, Runnable onClick) {
             return ACTION;
         }
@@ -132,6 +138,16 @@ public final class NoOp {
 
         @Override
         public void onAboutToShow(Runnable action) {}
+    };
+
+    public static final Bubble BUBBLE = new Bubble() {
+        @Override
+        public Bubble setText(String text) {
+            return this;
+        }
+
+        @Override
+        public void remove() {}
     };
 
     public static final ClientAction CLIENT_ACTION = new ClientAction() {
@@ -157,6 +173,11 @@ public final class NoOp {
 
         @Override
         public Panel show() {
+            return this;
+        }
+
+        @Override
+        public Panel reload() {
             return this;
         }
 

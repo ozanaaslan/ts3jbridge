@@ -8,6 +8,7 @@ import dev.tsjava.api.audio.AudioEffect;
 import dev.tsjava.api.audio.LocalSound;
 import dev.tsjava.api.audio.Sound;
 import dev.tsjava.api.audio.Space;
+import dev.tsjava.api.audio.VoiceListener;
 import dev.tsjava.api.client.Client;
 import dev.tsjava.api.client.Server;
 import dev.tsjava.api.event.EventBus;
@@ -18,8 +19,15 @@ import dev.tsjava.api.event.sdk.EditCapturedVoiceDataEvent;
 import dev.tsjava.api.event.sdk.EditMixedPlaybackVoiceDataEvent;
 import dev.tsjava.api.event.sdk.EditPlaybackVoiceDataEvent;
 import dev.tsjava.api.log.Logger;
+import dev.tsjava.api.sdk.ClientProperties;
+import dev.tsjava.api.sdk.InputDeactivationStatus;
 import dev.tsjava.api.sdk.Ts3Functions;
 import dev.tsjava.api.sdk.Vector3;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashSet;
@@ -31,7 +39,12 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArraySet;
 import java.util.concurrent.TimeUnit;
 import java.util.function.DoubleUnaryOperator;
+import java.util.function.IntPredicate;
 import java.util.function.Supplier;
+import javax.sound.sampled.AudioFileFormat;
+import javax.sound.sampled.AudioFormat;
+import javax.sound.sampled.AudioInputStream;
+import javax.sound.sampled.AudioSystem;
 
 /** The {@link Audio} of every module, and what has to be undone when one stops. */
 public final class AudioRegistry {
@@ -46,6 +59,7 @@ public final class AudioRegistry {
 
     private final TeamSpeak teamSpeak;
     private final Map<String, OwnedAudio> owners = new ConcurrentHashMap<>();
+    private final Map<Long, OpenMicrophone> microphones = new ConcurrentHashMap<>();
 
     public AudioRegistry(TeamSpeak teamSpeak) {
         this.teamSpeak = teamSpeak;
@@ -67,6 +81,52 @@ public final class AudioRegistry {
 
     private Ts3Functions sdk() {
         return teamSpeak.sdk();
+    }
+
+    private static void writeWav(AudioClip clip, Path file) throws IOException {
+        ByteBuffer data = ByteBuffer.allocate(clip.frames() * 4).order(ByteOrder.LITTLE_ENDIAN);
+        for (int f = 0; f < clip.frames(); f++) {
+            data.putShort(AudioBlock.clip(clip.sample(f, 0, 2)));
+            data.putShort(AudioBlock.clip(clip.sample(f, 1, 2)));
+        }
+        AudioFormat format = new AudioFormat(AudioBlock.SAMPLE_RATE, 16, 2, true, false);
+        try (AudioInputStream in = new AudioInputStream(new ByteArrayInputStream(data.array()), format, clip.frames())) {
+            AudioSystem.write(in, AudioFileFormat.Type.WAVE, file.toFile());
+        }
+    }
+
+    private void transmit(long server, boolean on) {
+        sdk().setClientSelfVariableAsInt(server, ClientProperties.INPUT_DEACTIVATED.value(),
+                (on ? InputDeactivationStatus.ACTIVE : InputDeactivationStatus.DEACTIVATED).value());
+        sdk().flushClientSelfUpdates(server, null);
+    }
+
+    /** A microphone that sends only because sounds are playing. The last one closes it again. */
+    private final class OpenMicrophone {
+        final Set<Sound> users = ConcurrentHashMap.newKeySet();
+        volatile boolean closed;
+        private EditCapturedVoiceDataEvent silenced;
+
+        /** Takes the voice out, once for each block: another sound may already have added itself. */
+        synchronized void silence(EditCapturedVoiceDataEvent e) {
+            if (silenced != e) {
+                silenced = e;
+                java.util.Arrays.fill(e.samples(), (short) 0);
+                e.setEdited(e.edited() | EDITED);
+            }
+        }
+
+        boolean closeIfUnused() {
+            boolean[] result = new boolean[1];
+            microphones.values().removeIf(m -> {
+                if (m == this && users.isEmpty() && !closed) {
+                    closed = true;
+                    result[0] = true;
+                }
+                return m.closed;
+            });
+            return result[0];
+        }
     }
 
     private final class OwnedAudio implements Audio {
@@ -134,6 +194,12 @@ public final class AudioRegistry {
         }
 
         @Override
+        public Subscription listen(VoiceListener listener) {
+            return events.subscribe(EditPlaybackVoiceDataEvent.class, EventPriority.LOWEST, false, e ->
+                    listener.heard(teamSpeak.servers().get(e.connectionId()).client(e.clientID()), new AudioBlock(e.samples(), e.channels())));
+        }
+
+        @Override
         public Subscription output(AudioEffect effect) {
             return events.subscribe(EditMixedPlaybackVoiceDataEvent.class, e -> {
                 synchronized (effect) {
@@ -164,6 +230,11 @@ public final class AudioRegistry {
                 }
 
                 @Override
+                public boolean isPlaying() {
+                    return sounds.contains(this);
+                }
+
+                @Override
                 public LocalSound at(double x, double y, double z) {
                     sdk().set3DWaveAttributes(server.id(), handle, vector(x, y, z));
                     return this;
@@ -174,72 +245,261 @@ public final class AudioRegistry {
         }
 
         @Override
+        public Sound play(Server server, AudioClip clip) {
+            return new Hearing(server, clip);
+        }
+
+        @Override
         public Sound speak(Server server, AudioClip clip) {
             Speaking s = new Speaking(server.id(), clip);
-            sounds.add(s);
+            s.keepOpen();
             // After the effects of all modules, which are meant for the voice.
-            s.subscription = events.subscribe(EditCapturedVoiceDataEvent.class, EventPriority.HIGHEST, false, s::fill);
-            if (s.stopped) {
-                s.stop(); // a very short clip was already over
-            }
+            Subscription fill = events.subscribe(EditCapturedVoiceDataEvent.class, EventPriority.HIGHEST, false, s::fill);
+            // Before all others: what nobody pressed push-to-talk for is not for the effects of modules either.
+            Subscription hide = events.subscribe(EditCapturedVoiceDataEvent.class, EventPriority.LOWEST, false, s::hide);
+            s.start(() -> {
+                fill.unsubscribe();
+                hide.unsubscribe();
+            });
             CompletableFuture.delayedExecutor(2, TimeUnit.SECONDS).execute(() -> {
-                if (!s.started && sounds.contains(s)) {
+                if (!s.started && s.isPlaying()) {
                     logger.warn("The sound is waiting: TeamSpeak is not recording from a microphone on this server");
                 }
             });
             return s;
         }
 
-        private final class Speaking implements Sound {
-            private final long server;
-            private final AudioClip clip;
+        /** A clip on its way into TeamSpeak's sound. */
+        private abstract class Playing implements Sound {
+            final long server;
+            final AudioClip clip;
             private int frame; // audio thread
-            private volatile boolean paused;
-            private volatile boolean started;
-            private volatile boolean stopped;
-            private volatile Subscription subscription;
+            volatile boolean paused;
+            volatile boolean stopped;
+            private Subscription subscription;
 
-            Speaking(long server, AudioClip clip) {
+            Playing(long server, AudioClip clip) {
                 this.server = server;
                 this.clip = clip;
+                sounds.add(this);
             }
 
-            void fill(EditCapturedVoiceDataEvent e) {
-                if (stopped || paused || e.connectionId() != server) {
-                    return;
+            synchronized void start(Subscription subscription) {
+                this.subscription = subscription;
+                if (stopped) {
+                    ended(); // a very short clip was already over
                 }
-                started = true;
-                short[] out = e.samples();
-                int channels = Math.max(1, e.channels());
-                if ((e.edited() & SEND) == 0) {
-                    // This block was not going to be sent (silence, push-to-talk released): send only the clip.
-                    java.util.Arrays.fill(out, (short) 0);
+            }
+
+            /** Adds the next piece of the clip. {@code keep} tells for each channel whether it holds sound already. */
+            void mix(short[] out, int channels, IntPredicate keep) {
+                for (int c = 0; c < channels; c++) {
+                    if (!keep.test(c)) {
+                        for (int i = c; i < out.length; i += channels) {
+                            out[i] = 0;
+                        }
+                    }
                 }
                 for (int f = 0; f < out.length / channels && frame < clip.frames(); f++, frame++) {
                     for (int c = 0; c < channels; c++) {
                         out[f * channels + c] = AudioBlock.clip(out[f * channels + c] + clip.sample(frame, c, channels));
                     }
                 }
-                e.setEdited(e.edited() | EDITED | SEND);
                 if (frame >= clip.frames()) {
-                    stopped = true;
                     CompletableFuture.runAsync(this::stop); // not on the audio thread
+                    stopped = true;
                 }
+            }
+
+            @Override
+            public final void stop() {
+                stopped = true;
+                if (sounds.remove(this)) {
+                    ended();
+                }
+            }
+
+            /** Lets go of everything; may run twice. */
+            synchronized void ended() {
+                if (subscription != null) {
+                    subscription.unsubscribe();
+                }
+            }
+
+            @Override
+            public final void setPaused(boolean paused) {
+                this.paused = paused;
+            }
+
+            @Override
+            public final boolean isPlaying() {
+                return !stopped;
+            }
+        }
+
+        /**
+         * Played by TeamSpeak itself from a temporary file. Mixing it into the playback would be silent
+         * while nobody talks: TeamSpeak mixes only when there is something to play.
+         */
+        private final class Hearing implements Sound {
+            private final Path file;
+            private final LocalSound sound;
+            private double left; // seconds
+            private long since = System.nanoTime();
+            private boolean paused;
+            private int plan;
+
+            Hearing(Server server, AudioClip clip) {
+                left = clip.seconds();
+                try {
+                    file = Files.createTempFile("tsjava-sound", ".wav");
+                    try {
+                        writeWav(clip, file);
+                        sound = play(server, file, false);
+                    } catch (IOException | RuntimeException e) {
+                        Files.deleteIfExists(file);
+                        throw e;
+                    }
+                } catch (IOException e) {
+                    throw new UncheckedIOException("The sound could not be prepared", e);
+                }
+                sounds.remove(sound);
+                sounds.add(this);
+                planEnd();
+            }
+
+            private synchronized void planEnd() {
+                int mine = ++plan;
+                since = System.nanoTime();
+                // A little later than calculated: TeamSpeak needs a moment to start.
+                CompletableFuture.delayedExecutor((long) (left * 1000) + 500, TimeUnit.MILLISECONDS).execute(() -> {
+                    synchronized (this) {
+                        if (mine != plan) {
+                            return;
+                        }
+                    }
+                    stop();
+                });
             }
 
             @Override
             public void stop() {
-                stopped = true;
-                sounds.remove(this);
-                Subscription s = subscription;
-                if (s != null) {
-                    s.unsubscribe();
+                if (sounds.remove(this)) {
+                    sounds.add(sound); // it closes only what is listed
+                    sound.stop();
+                    deleteLater(5);
+                }
+            }
+
+            /** TeamSpeak may keep the file open for a moment. */
+            private void deleteLater(int tries) {
+                try {
+                    Files.deleteIfExists(file);
+                } catch (IOException stillOpen) {
+                    if (tries > 0) {
+                        CompletableFuture.delayedExecutor(500, TimeUnit.MILLISECONDS).execute(() -> deleteLater(tries - 1));
+                    } else {
+                        file.toFile().deleteOnExit();
+                    }
                 }
             }
 
             @Override
-            public void setPaused(boolean paused) {
+            public synchronized void setPaused(boolean paused) {
+                if (paused == this.paused || !isPlaying()) {
+                    return;
+                }
                 this.paused = paused;
+                sound.setPaused(paused);
+                if (paused) {
+                    plan++;
+                    left = Math.max(0, left - (System.nanoTime() - since) / 1e9);
+                } else {
+                    planEnd();
+                }
+            }
+
+            @Override
+            public boolean isPlaying() {
+                return sounds.contains(this);
+            }
+        }
+
+        private final class Speaking extends Playing {
+            private volatile boolean started;
+            private volatile OpenMicrophone open;
+
+            Speaking(long server, AudioClip clip) {
+                super(server, clip);
+            }
+
+            /** Checks for push-to-talk again and again: the user may press and release the key meanwhile. */
+            private void keepOpen() {
+                if (stopped) {
+                    return;
+                }
+                quietly(() -> {
+                    boolean pressed = sdk().getClientSelfVariableAsInt(server, ClientProperties.INPUT_DEACTIVATED.value()) == InputDeactivationStatus.ACTIVE.value();
+                    if (!pressed || microphones.containsKey(server)) {
+                        synchronized (this) {
+                            if (stopped) {
+                                return;
+                            }
+                            if (open == null) {
+                                open = openMicrophone(server);
+                            }
+                        }
+                        if (!pressed) {
+                            transmit(server, true);
+                        }
+                    }
+                });
+                CompletableFuture.delayedExecutor(200, TimeUnit.MILLISECONDS).execute(this::keepOpen);
+            }
+
+            /** The microphone may be open only for the sound: nobody pressed push-to-talk. */
+            void hide(EditCapturedVoiceDataEvent e) {
+                OpenMicrophone mine = open;
+                if (mine != null && e.connectionId() == server) {
+                    mine.silence(e);
+                }
+            }
+
+            void fill(EditCapturedVoiceDataEvent e) {
+                if (e.connectionId() != server) {
+                    return;
+                }
+                hide(e); // it may have been opened a moment ago
+                if (stopped || paused) {
+                    return;
+                }
+                started = true;
+                // A block that was not going to be sent (silence, push-to-talk released) carries only the clip.
+                boolean sent = (e.edited() & SEND) != 0;
+                mix(e.samples(), Math.max(1, e.channels()), c -> sent);
+                e.setEdited(e.edited() | EDITED | SEND);
+            }
+
+            @Override
+            synchronized void ended() {
+                OpenMicrophone mine = open;
+                if (mine == null) {
+                    super.ended();
+                } else if (mine.users.remove(this)) {
+                    if (mine.closeIfUnused()) {
+                        quietly(() -> transmit(server, false));
+                    }
+                    // Blocks recorded before TeamSpeak has closed the microphone must stay silent, too.
+                    CompletableFuture.delayedExecutor(300, TimeUnit.MILLISECONDS).execute(super::ended);
+                }
+            }
+
+            private OpenMicrophone openMicrophone(long server) {
+                return microphones.compute(server, (id, now) -> {
+                    OpenMicrophone m = now == null || now.closed ? new OpenMicrophone() : now;
+                    m.users.add(this);
+                    return m;
+                });
             }
         }
 

@@ -30,6 +30,7 @@ import io.qt.widgets.QMainWindow;
 import io.qt.widgets.QSplitter;
 import io.qt.widgets.QTabWidget;
 import io.qt.widgets.QTextBrowser;
+import io.qt.widgets.QToolBar;
 import io.qt.widgets.QVBoxLayout;
 import io.qt.widgets.QWidget;
 import java.io.File;
@@ -94,6 +95,8 @@ public final class Preview {
                     + "Set its folder with -Dts3.client.dir=...");
             System.exit(2);
         }
+        System.setProperty("sun.java2d.d3d", "false"); // as in the client
+        System.setProperty("sun.awt.noerasebackground", "true");
         startQt(client);
         new Preview().run(files, shot, edit);
         System.exit(0); // module threads may still run
@@ -119,7 +122,7 @@ public final class Preview {
     private static void startQt(Path client) throws Exception {
         Path natives = Files.createDirectories(home().resolve("natives"));
         for (String entry : System.getProperty("java.class.path").split(File.pathSeparator)) {
-            if (entry.contains("qtjambi-native")) {
+            if (entry.contains("qtjambi") && entry.contains("native")) {
                 try (JarFile jar = new JarFile(entry)) {
                     for (Enumeration<? extends ZipEntry> e = jar.entries(); e.hasMoreElements();) {
                         ZipEntry item = e.nextElement();
@@ -137,6 +140,7 @@ public final class Preview {
         }
         System.setProperty("io.qt.library-path-override", client + File.pathSeparator + natives);
         System.setProperty("io.qt.no-native-deployment", "true");
+        QCoreApplication.setAttribute(io.qt.core.Qt.ApplicationAttribute.AA_ShareOpenGLContexts); // as in the client, for its browser
         QCoreApplication.setLibraryPaths(List.of(client.toString()));
         QApplication.initialize(new String[] {"tsjava-preview"});
     }
@@ -208,7 +212,7 @@ public final class Preview {
             ui.editWidgets();
         }
         if (shot != null) {
-            QtThread.later(3000, window, () -> {
+            QtThread.later(Integer.getInteger("shot.wait", 3000), window, () -> {
                 System.out.println(window.grab().save(shot.toString()) ? "Saved " + shot : "Could not save " + shot);
                 QApplication.quit();
             });
@@ -227,6 +231,12 @@ public final class Preview {
         window.menuBar().addMenu("Preview").addAction("Somebody joins / leaves").triggered.connect(Slots.run(world::visitor));
 
         // The same object names and nesting as in the client, so that the real code finds its places.
+        QToolBar toolBar = window.addToolBar("Toolbar");
+        toolBar.addAction("Away");
+        toolBar.widgetForAction(toolBar.actions().get(0)).setObjectName("AwayButton");
+        toolBar.addAction("Mute Microphone").setCheckable(true);
+        toolBar.addAction("Mute Speakers");
+        toolBar.widgetForAction(toolBar.actions().get(2)).setObjectName("SpeakerMuteButton");
         QSplitter view = new QSplitter(Qt.Orientation.Horizontal);
         tree = new QListWidget();
         tree.setObjectName("ServerTreeView");

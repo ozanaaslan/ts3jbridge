@@ -1,6 +1,7 @@
 // @name        Greeter
 // @version     1.0.0
 // @description Greets people who join. Its options are in the module manager under "Settings"
+// @autostart   false
 
 const options = settings({
     on: { label: "Greet people who join", value: true },

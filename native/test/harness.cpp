@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <mutex>
 #include <string>
 #include <thread>
 #include <chrono>
@@ -28,6 +29,7 @@ static void closeLib(void* l) { dlclose(l); }
 #endif
 
 namespace {
+std::mutex g_textLock;  // modules also print from threads of their own
 std::string g_printed;
 std::string g_logged;
 std::atomic<int> g_live{0};  // TeamSpeak-allocated blocks not freed yet
@@ -42,21 +44,28 @@ char* dup(const char* s) {
 
 unsigned int fakeLog(const char* msg, enum LogLevel severity, const char* channel, uint64) {
     std::printf("  [ts log %d] %s: %s\n", static_cast<int>(severity), channel, msg);
+    std::lock_guard<std::mutex> lock(g_textLock);
     g_logged += msg;
     g_logged += '\n';
     return ERROR_ok;
 }
 void fakePrintCurrent(const char* msg) {
     std::printf("  [chat] %s\n", msg);
+    std::lock_guard<std::mutex> lock(g_textLock);
     g_printed += msg;
     g_printed += '\n';
 }
 void fakePrint(uint64 sch, const char* msg, enum PluginMessageTarget) {
     std::printf("  [chat #%llu] %s\n", static_cast<unsigned long long>(sch), msg);
+    std::lock_guard<std::mutex> lock(g_textLock);
     g_printed += msg;
     g_printed += '\n';
 }
 uint64 fakeCurrentSch() { return 1; }
+// Like TeamSpeak: the folder that holds "plugins".
+std::string configPath;
+void fakeConfigPath(char* path, size_t maxLen) { std::snprintf(path, maxLen, "%s", configPath.c_str()); }
+
 unsigned int fakeClientLibVersion(char** result) {
     const char v[] = "3.6.2 [harness]";
     *result = dup(v);
@@ -147,9 +156,9 @@ bool runSession(const char* path, int round) {
         PluginMenuItem** items = nullptr;
         char* icon = reinterpret_cast<char*>(1);
         initMenus(&items, &icon);
-        bool ok = items && items[0] && items[1] && !items[2] && icon == nullptr && items[0]->type == PLUGIN_MENU_TYPE_GLOBAL &&
-                  items[0]->id == 1 && std::strcmp(items[0]->text, "Module Manager\xE2\x80\xA6") == 0 && items[1]->id == 2;
-        check(ok, "Plugins menu: Module Manager, Reload all");
+        bool ok = items && items[0] && items[1] && items[2] && !items[3] && icon == nullptr && items[0]->type == PLUGIN_MENU_TYPE_GLOBAL &&
+                  items[0]->id == 1 && std::strcmp(items[0]->text, "Module Manager\xE2\x80\xA6") == 0 && items[1]->id == 3 && items[2]->id == 2;
+        check(ok, "Plugins menu: Module Manager, Refresh, Reload all");
         for (int i = 0; items && items[i]; ++i) pluginFree(items[i]);
         pluginFree(items);
     }
@@ -160,6 +169,7 @@ bool runSession(const char* path, int round) {
     fns.printMessage = &fakePrint;
     fns.getCurrentServerConnectionHandlerID = &fakeCurrentSch;
     fns.getClientLibVersion = &fakeClientLibVersion;
+    fns.getConfigPath = &fakeConfigPath;
     fns.freeMemory = &fakeFree;
     fns.getServerVariableAsString = &fakeServerVarString;
     fns.getClientID = &fakeGetClientID;
@@ -182,8 +192,27 @@ bool runSession(const char* path, int round) {
     setFns(fns);
 
     check(init() == 0, "ts3plugin_init");
+    // Module operations answer in the chat, from a thread of their own.
+    auto commandAnswered = [&](const std::string& line, const std::string& answer) {
+        { std::lock_guard<std::mutex> lock(g_textLock); g_printed.clear(); }
+        command(1, line.c_str());
+        for (int i = 0; i < 1000; ++i) {
+            { std::lock_guard<std::mutex> lock(g_textLock); if (g_printed.find(answer) != std::string::npos) return true; }
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+        return false;
+    };
+    const char* examples[] = {"example", "js-example", "voice-fun", "widgets", "actions", "greeter", "client-tweaks"};
+    if (round == 1) {
+        g_printed.clear();
+        command(1, "list");
+        check(g_printed.find("DISABLED") != std::string::npos && g_printed.find("ENABLED") == std::string::npos, "examples do not start by themselves");
+        for (const char* id : examples) check(commandAnswered(std::string("enable ") + id, std::string("ENABLED[/color] [b]") + id), "example can be enabled");
+        check(commandAnswered("reload", "[b]Modules ("), "/tsjava reload answers when it is done");
+    }
     g_printed.clear();
     check(command(1, "list") == 0, "/tsjava list handled");
+    check(g_printed.find("DISABLED") == std::string::npos, "enabled examples stay enabled");
     check(g_printed.find("ENABLED") != std::string::npos && g_printed.find("example") != std::string::npos, "example module is ENABLED");
     check(g_printed.find("js-example") != std::string::npos && g_printed.find("FAILED") == std::string::npos, "JavaScript module is loaded, none failed");
     g_printed.clear();
@@ -279,6 +308,9 @@ bool runSession(const char* path, int round) {
     infoData(1, 1, PLUGIN_SERVER, &info);
     check(info == nullptr, "no info panel text without a provider");
 
+    if (round == 2) {  // leave everything as it was found
+        for (const char* id : examples) check(commandAnswered(std::string("disable ") + id, "DISABLED[/color]"), "example can be disabled");
+    }
     shutdown();
     closeLib(lib);
     check(g_live == 0, "all memory allocated by TeamSpeak was freed");
@@ -291,6 +323,12 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "usage: %s <plugin library>\n", argv[0]);
         return 2;
     }
+    configPath = argv[1]; // .../plugins/<library>
+    for (int i = 0; i < 2; ++i) {
+        size_t slash = configPath.find_last_of("/\\");
+        configPath = slash == std::string::npos ? "." : configPath.substr(0, slash);
+    }
+    configPath += "/";
     runSession(argv[1], 1);
     // TeamSpeak can disable and re-enable a plugin: the DLL is unloaded and
     // loaded again while the JVM must stay alive and be reused.

@@ -2,6 +2,7 @@
 // @version     1.0.0
 // @author      TSJava
 // @description Voice effects and 3D sound. Nothing happens until you use one of the commands.
+// @autostart   false
 
 // !voice robot   changes your voice for everybody else         !voice off   back to normal
 // !others muffled   changes how you hear everybody else        !others off

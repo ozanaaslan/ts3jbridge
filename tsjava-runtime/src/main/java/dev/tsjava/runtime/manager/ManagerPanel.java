@@ -59,6 +59,8 @@ public final class ManagerPanel extends JPanel {
     private final JButton enableButton = new JButton("Disable");
     private final JButton reloadButton = new JButton("Reload");
     private final JButton removeButton = new JButton("Remove…");
+    private final Runnable changed = () -> SwingUtilities.invokeLater(this::refresh);
+    private final Timer logTimer;
     private int busy;
 
     private volatile long paintRequestedAt; // nanoTime of an open request whose first paint is to be logged
@@ -144,11 +146,12 @@ public final class ManagerPanel extends JPanel {
         });
         add(pages, BorderLayout.CENTER);
 
+        registerKeyboardAction(e -> runtime.refreshManager(), javax.swing.KeyStroke.getKeyStroke("F5"), WHEN_ANCESTOR_OF_FOCUSED_COMPONENT);
         setTransferHandler(new JarDropHandler());
         table.setTransferHandler(getTransferHandler());
 
-        modules.addChangeListener(() -> SwingUtilities.invokeLater(this::refresh));
-        Timer logTimer = new Timer(2000, e -> {
+        modules.addChangeListener(changed);
+        logTimer = new Timer(2000, e -> {
             if (isShowing()) {
                 refreshLog(); // only does something while its tab is open
                 refreshSettings();
@@ -159,6 +162,12 @@ public final class ManagerPanel extends JPanel {
         if (model.getRowCount() > 0) {
             table.setRowSelectionInterval(0, 0);
         }
+    }
+
+    /** Another panel takes over. */
+    public void close() {
+        logTimer.stop();
+        modules.removeChangeListener(changed);
     }
 
     private JPanel toolBar() {
@@ -179,6 +188,10 @@ public final class ManagerPanel extends JPanel {
         bar.add(scan);
         bar.add(reloadAll);
         bar.add(folder);
+        JButton refresh = new JButton("Refresh");
+        refresh.setToolTipText("Build this window anew if it is not shown properly (F5). Also in the menu Plugins, in case the window stays empty");
+        refresh.addActionListener(e -> runtime.refreshManager());
+        bar.add(refresh);
         bar.add(new JLabel("   Drop .jar or .js files here to install them."));
         return bar;
     }

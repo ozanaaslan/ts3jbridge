@@ -2,6 +2,7 @@
 // @version     1.0.0
 // @author      TSJava
 // @description Changes the client itself. Nothing happens until you use one of the commands.
+// @autostart   false
 
 // !color hotpink   colours the status bar          !color off   puts it back
 let color = null;

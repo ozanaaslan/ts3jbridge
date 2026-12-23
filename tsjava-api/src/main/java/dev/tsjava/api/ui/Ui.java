@@ -1,5 +1,6 @@
 package dev.tsjava.api.ui;
 
+import dev.tsjava.api.client.Client;
 import dev.tsjava.api.event.Subscription;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
@@ -41,8 +42,34 @@ public interface Ui {
     /** Adds a button to the main toolbar (next to Away, Mute, ...). */
     UiAction addToolBarButton(String text, String toolTip, Runnable onClick);
 
+    /**
+     * The menu behind the small arrow at the toolbar's "mute microphone" button. TeamSpeak has none
+     * there; it appears with the first entry of a module and goes away with the last.
+     */
+    MenuRef microphoneMenu();
+
+    /** The menu behind the small arrow at the toolbar's speaker button. TeamSpeak has its own entries there; yours come below. */
+    MenuRef speakerMenu();
+
+    /**
+     * A small text that floats next to this person in the channel tree like a tooltip, and follows when
+     * the tree or the window moves. While the person cannot be seen there, it is at the bottom of the
+     * tree with the name in front. Hidden while another server tab is open.
+     */
+    Bubble bubble(Client client);
+
     /** Adds a dockable panel with Swing content to the main window. The user can move, float and close it. */
     Panel dock(String title, DockArea area, Supplier<? extends JComponent> content);
+
+    /** Whether {@link #webDock} works here. */
+    boolean hasBrowser();
+
+    /**
+     * A dockable panel that shows a local HTML file with TeamSpeak's own browser.
+     *
+     * @throws UnsupportedOperationException if {@link #hasBrowser()} is false
+     */
+    WebPanel webDock(String title, DockArea area, java.nio.file.Path page);
 
     /** A tool window owned by the TeamSpeak main window (stays above it, closes with it). */
     Panel window(String title, int width, int height, Supplier<? extends JComponent> content);

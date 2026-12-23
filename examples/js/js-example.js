@@ -2,6 +2,7 @@
 // @version     1.0.0
 // @author      TSJava
 // @description A whole module in one file. Edit it, then press Reload in the module manager.
+// @autostart   false
 
 // Chat commands: type !dice or !dice 20 in any chat.
 // What you return is shown only to you.

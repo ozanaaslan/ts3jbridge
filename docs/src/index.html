@@ -126,14 +126,28 @@ on("poke", e =&gt; show(`${e.fromName} poked you: ${e.message}`));</pre>
 <h2>First module in Java</h2>
 <p>The SDK is not in a public Maven repository yet. Take <code>tsjava-api.jar</code> from a release, or from <code>tsjava/lib</code> in the plugin folder, and add it to your computer's Maven once (all in one line):</p>
 <pre data-lang="text">mvn install:install-file -Dfile=tsjava-api.jar -DgroupId=dev.tsjava -DartifactId=tsjava-api -Dversion=0.1.0-SNAPSHOT -Dpackaging=jar -DgeneratePom=true</pre>
-<p>After that, your project only needs this dependency (Java 21 or newer):</p>
-<pre data-lang="xml">&lt;dependency&gt;
-    &lt;groupId&gt;dev.tsjava&lt;/groupId&gt;
-    &lt;artifactId&gt;tsjava-api&lt;/artifactId&gt;
-    &lt;version&gt;0.1.0-SNAPSHOT&lt;/version&gt;
-    &lt;scope&gt;provided&lt;/scope&gt;
-&lt;/dependency&gt;</pre>
-<p>The main class extends <code>Module</code>:</p>
+<p>Make an empty folder for your project and put this <code>pom.xml</code> into it. You need Java 21 or newer:</p>
+<pre data-lang="xml">&lt;project xmlns="http://maven.apache.org/POM/4.0.0"&gt;
+    &lt;modelVersion&gt;4.0.0&lt;/modelVersion&gt;
+    &lt;groupId&gt;com.example&lt;/groupId&gt;
+    &lt;artifactId&gt;hello&lt;/artifactId&gt;
+    &lt;version&gt;1.0.0&lt;/version&gt;
+
+    &lt;properties&gt;
+        &lt;maven.compiler.release&gt;21&lt;/maven.compiler.release&gt;
+        &lt;project.build.sourceEncoding&gt;UTF-8&lt;/project.build.sourceEncoding&gt;
+    &lt;/properties&gt;
+
+    &lt;dependencies&gt;
+        &lt;dependency&gt;
+            &lt;groupId&gt;dev.tsjava&lt;/groupId&gt;
+            &lt;artifactId&gt;tsjava-api&lt;/artifactId&gt;
+            &lt;version&gt;0.1.0-SNAPSHOT&lt;/version&gt;
+            &lt;scope&gt;provided&lt;/scope&gt;
+        &lt;/dependency&gt;
+    &lt;/dependencies&gt;
+&lt;/project&gt;</pre>
+<p>The main class extends <code>Module</code>. Save it as <code>src/main/java/com/example/HelloModule.java</code>, with <code>package com.example;</code> at the top. Your editor adds the imports:</p>
 <pre data-lang="java" data-wrap="file">public final class HelloModule extends Module {
     @Override
     public void onEnable() {
@@ -162,7 +176,8 @@ on("poke", e =&gt; show(`${e.fromName} poked you: ${e.message}`));</pre>
   "depends": [],
   "softDepends": []
 }</pre>
-<p>Build the jar with <code>mvn package</code> and drag it onto the Module Manager. Inside a module you can use these methods:</p>
+<p>Build with <code>mvn package</code> and drag <code>target/hello-1.0.0.jar</code> onto the Module Manager. Do the same after every change: the new version replaces the old one. With <code>"autostart": false</code> in <code>module.json</code> (<code>// @autostart false</code> in a script), a module that comes with a package stays off until the user enables it.</p>
+<p>Inside a module you can use these methods:</p>
 <div class="scroll"><table>
 <tr><th>Method</th><th>What you get</th></tr>
 <tr><td><code>show(text)</code></td><td>Writes to your chat. Only you see it</td></tr>
@@ -257,6 +272,7 @@ listener.unsubscribe();</pre>
 <section id="commands">
 <h2>Chat commands</h2>
 <p>A command is a word with an exclamation mark, written in any chat. Unless you say otherwise, only you can use it and only you see the answer.</p>
+<p class="note">The command itself is an ordinary chat message, so the others in that chat can read it. To keep it to yourself, type it where nobody else is, or use a widget, a menu entry or a hotkey instead.</p>
 <pre data-lang="js">// !add 2 3   →  5
 command("add", (msg, a, b) =&gt; Number(a) + Number(b));
 
@@ -389,6 +405,7 @@ peers.on((from, data) =&gt; { note = `${from.nickname}: ${data.note}`; board.upd
 peers().send("hello");                          // everybody in your channel
 
 Server server = teamSpeak().servers().current().orElseThrow();
+peers().sendToChannel(server, "hello");         // your channel there, also while another tab is in front
 peers().sendToServer(server, "hello");          // everybody on the server
 peers().sendTo(server.clients().get(0), "hi");  // one person</pre>
 </div>
@@ -434,6 +451,7 @@ widget.updateEvery(1);    // draw again every second</pre>
 <tr><td><code>w.list(items, (text, index) =&gt; ...)</code></td><td><code>items(list, index -&gt; ...)</code></td><td>Clickable list</td></tr>
 <tr><td><code>w.slider(text, min, max, value, fn)</code></td><td><code>slider</code></td><td>Slider</td></tr>
 <tr><td><code>w.check(text, on, fn)</code></td><td><code>check</code></td><td>Checkbox</td></tr>
+<tr><td><code>w.choice(options, chosen, fn)</code></td><td><code>choice</code></td><td>Drop-down list, greyed out without <code>fn</code></td></tr>
 <tr><td><code>w.input(hint, fn)</code></td><td><code>input</code></td><td>Text field, Enter submits</td></tr>
 <tr><td><code>w.bar(text, 0…1)</code></td><td><code>bar</code></td><td>Progress</td></tr>
 <tr><td><code>w.image(file, height)</code></td><td><code>image</code></td><td>Picture, in JavaScript from the module's folder</td></tr>
@@ -492,13 +510,18 @@ hooks().channelMenu("Go here", Channel::join);
 hooks().clientInfo(c -&gt; c.isAway() ? "Away: " + c.awayMessage() : null);
 
 ui().menu("Tools").addAction("Hello", () -&gt; show("Hello"));
+ui().microphoneMenu().addCheck("Robot voice", false, on -&gt; show("Robot: " + on));   // small arrow at the microphone button
+ui().speakerMenu().addAction("Louder", () -&gt; show("Louder"));   // below TeamSpeak's entries at the speaker button
 ui().addToolBarButton("Java", "Shows my window",
         () -&gt; ui().window("My window", 400, 300, () -&gt; new javax.swing.JLabel("Swing in TeamSpeak")));
 ui().embed(Section.CHAT_TABS, Placement.TAB, () -&gt; new javax.swing.JTextArea()).setTitle("Notes");
-ui().dock("Side panel", DockArea.RIGHT, () -&gt; new javax.swing.JPanel());</pre>
+ui().dock("Side panel", DockArea.RIGHT, () -&gt; new javax.swing.JPanel());
+WebPanel page = ui().webDock("Page", DockArea.RIGHT, dataFolder().resolve("index.html"));   // a local HTML file
+page.onMessage(text -&gt; page.send("You wrote " + text));   // in the page: tsjava.send("Hi"), tsjava.onMessage = text =&gt; ...</pre>
 </div>
 <p class="note">TeamSpeak reads right-click menus and hotkeys only once, when it starts. New entries appear after a restart. The user picks the key in the hotkey settings.</p>
 <p>Swing content takes on TeamSpeak's colours and font. Widgets are easier for small things, Swing is for windows of your own.</p>
+<p><code>webDock</code> uses the browser that comes with TeamSpeak. It is of 2020 (Chromium 83), and the page cannot load anything from the internet. Ask <code>ui().hasBrowser()</code> first.</p>
 </section>
 
 <section id="sound">
@@ -514,6 +537,7 @@ space.reset();</pre>
 <pre data-lang="java">Server server = teamSpeak().servers().current().orElseThrow();
 audio().microphone(Effects.pitch(-4).then(Effects.echo(0.2, 0.4)));
 audio().voices(Effects::telephone);
+audio().listen((client, block) -&gt; { });   // hear each voice without changing it
 
 // An effect of your own: quieter, straight on the samples
 audio().microphone(block -&gt; {
@@ -524,10 +548,12 @@ audio().microphone(block -&gt; {
 });
 
 audio().play(server, dataFolder().resolve("gong.wav"), false);                  // only for you
-audio().speak(server, AudioClip.load(dataFolder().resolve("gong.wav")));        // for everybody
+AudioClip gong = AudioClip.load(dataFolder().resolve("gong.wav")).cut(0, 1.5).volume(0.5);
+audio().speak(server, gong);                                                    // for everybody
+audio().play(server, gong);                                                     // the same part, only for you
 audio().space(server).circle(server.currentChannel().clients(), 2);</pre>
 </div>
-<p>The effects are <code>volume</code>, <code>robot</code>, <code>echo</code>, <code>muffled</code>, <code>telephone</code>, <code>distortion</code> and <code>pitch</code>. Put your own sounds as WAV files into the module's folder, then use <code>audio.play("gong.wav")</code> and <code>audio.speak("gong.wav")</code>. If your microphone is off, only the sound is sent, not what the microphone picks up.</p>
+<p>The effects are <code>volume</code>, <code>robot</code>, <code>echo</code>, <code>muffled</code>, <code>telephone</code>, <code>distortion</code> and <code>pitch</code>. Put your own sounds as WAV files into the module's folder, then use <code>audio.play("gong.wav")</code> and <code>audio.speak("gong.wav")</code>. If you are not talking, or push-to-talk is not pressed, only the sound is sent, not what the microphone picks up. While the microphone is muted in TeamSpeak, others hear nothing.</p>
 <p class="note">Your own effects in Java run on TeamSpeak's audio thread. Keep them short: no files, no waiting, no network.</p>
 </section>
 
@@ -714,7 +740,9 @@ widget("Soundboard", w =&gt; sounds.map(k =&gt; w.button(k, () =&gt; audio.speak
 
 <section id="faq">
 <h2>FAQ</h2>
+<details><summary>The examples do nothing. Why?</summary><p>They are switched off at first. Open the Module Manager, select one and click <b>Enable</b>.</p></details>
 <details><summary>JavaScript or Java?</summary><p>JavaScript for commands, small widgets and anything you want to try quickly. Java once you need libraries, tests, sound effects of your own or events you can cancel.</p></details>
+<details><summary>The Module Manager is empty or looks broken. What now?</summary><p>Click <b>Refresh</b> in it, press F5, or choose <b>Plugins → TSJava Module Bridge → Refresh Module Manager</b>. It is built anew.</p></details>
 <details><summary>My module does nothing. Where do I see why?</summary><p>Open the Module Manager. A failed module shows the reason there. Details are in <code>tsjava/logs/latest.log</code>. For more output, add <code>-Dtsjava.debug=true</code> to <code>jvm.options</code> and restart TeamSpeak.</p></details>
 <details><summary>My right-click entry or hotkey is missing</summary><p>TeamSpeak reads both only when it starts. Restart the client once.</p></details>
 <details><summary>Why don't I see everybody on the server?</summary><p>The server only reports people in channels you are subscribed to. Subscribe to all channels in the client or use <code>channel.subscribe()</code>.</p></details>

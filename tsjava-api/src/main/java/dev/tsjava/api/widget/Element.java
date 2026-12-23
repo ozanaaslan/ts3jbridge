@@ -38,6 +38,12 @@ public sealed interface Element {
 
     record Check(String label, boolean checked, Consumer<Boolean> onChange) implements Element {}
 
+    record Choice(List<String> options, String chosen, Consumer<String> onChoose) implements Element {
+        public Choice {
+            options = List.copyOf(options);
+        }
+    }
+
     record Input(String hint, Consumer<String> onEnter) implements Element {}
 
     record Bar(String label, double value) implements Element {}
@@ -92,6 +98,14 @@ public sealed interface Element {
 
     static Element check(String label, boolean checked, Consumer<Boolean> onChange) {
         return new Check(label, checked, onChange);
+    }
+
+    /**
+     * A drop-down list; {@code onChoose} gets the option the user picks. {@code null} instead of it shows the
+     * list greyed out, for something that cannot be changed.
+     */
+    static Element choice(List<String> options, String chosen, Consumer<String> onChoose) {
+        return new Choice(options, chosen, onChoose);
     }
 
     /** A text field; {@code onEnter} gets the text when Enter is pressed, then the field is emptied. */

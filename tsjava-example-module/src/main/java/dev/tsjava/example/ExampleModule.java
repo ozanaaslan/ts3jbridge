@@ -80,7 +80,7 @@ public final class ExampleModule extends Module {
         ui().objects().onSignal(KnownObjects.SERVER_VIEW_MANAGER, KnownObjects.SERVER_STATUS_CHANGED,
                 e -> note("Server #" + e.arg(0) + " status " + e.arg(1) + " (client signal)"));
         ui().objects().onSignal(KnownObjects.MAIN_WINDOW, KnownObjects.SERVER_LOG_MESSAGE,
-                e -> logger().info("Server log: {}", e.arguments()));
+                e -> logger().debug("Server log: {} values", e.arguments().size()));
         ui().whenReady(() -> ui().objects().mainWindow()
                 .thenCompose(main -> main.property("windowTitle"))
                 .thenAccept(title -> logger().info("Main window title (property read): {}", title)));
@@ -124,39 +124,34 @@ public final class ExampleModule extends Module {
     @Subscribe
     public void onJoined(ClientJoinedEvent e) {
         note(e.client().nickname() + " joined (" + e.channel().name() + ")");
-        logger().info("[objects] {} joined into {}", e.client().nickname(), e.channel().name());
+
     }
 
     @Subscribe
     public void onLeft(ClientLeftEvent e) {
-        logger().info("[objects] {} left ({}{})", e.nickname(), e.reason(), e.message().isEmpty() ? "" : ": " + e.message());
+        note(e.nickname() + " left (" + e.reason() + ")");
     }
 
     @Subscribe
     public void onMoved(ClientMovedEvent e) {
-        logger().info("[objects] {} moved {} -> {}{}", e.isSelf() ? "You" : e.client().nickname(), e.from().name(), e.to().name(),
-                e.by() == null ? "" : (e.wasKicked() ? " (kicked by " : " (by ") + e.by().nickname() + ")");
+        note((e.isSelf() ? "You" : e.client().nickname()) + " moved " + e.from().name() + " -> " + e.to().name()
+                + (e.by() == null ? "" : (e.wasKicked() ? " (kicked by " : " (by ") + e.by().nickname() + ")"));
         if (e.isSelf()) {
             say("You moved from " + e.from().name() + " to " + e.to().name() + " (" + e.to().clients().size() + " clients there).");
         }
     }
 
+    /** What people write is nobody else's business: modules should not log messages. */
     @Subscribe
     public void onMessage(MessageReceivedEvent e) {
-        logger().info("[objects] {} message from {}{}: {}", e.kind(), e.fromName(), e.isOwn() ? " (you)" : "", e.text());
-        if (!e.text().trim().equalsIgnoreCase("!ping")) {
-            return;
-        }
-        if (e.isOwn()) {
+        if (e.isOwn() && e.text().trim().equalsIgnoreCase("!ping")) {
             say("pong"); // only on your screen, nothing is sent
-        } else if (e.kind() == MessageReceivedEvent.Kind.PRIVATE) {
-            e.reply("pong from TSJava");
         }
     }
 
     @Subscribe
     public void onPoked(PokedEvent e) {
-        logger().info("[objects] {} poked you: {}", e.fromName(), e.message());
+
         say(e.fromName() + " poked you: " + e.message());
     }
 
@@ -208,17 +203,16 @@ public final class ExampleModule extends Module {
         return tab;
     }
 
-    /** Adds a line to the dock's event list (any thread). */
     /** Prints a line into the current chat tab, visible only to you. */
     private void say(String text) {
         // Names and messages come from other people: keep their BBCode from being rendered.
         teamSpeak().printToCurrentTab("[color=green][b]Example:[/b][/color] " + text.replace("[", "\\["));
     }
 
+    /** Adds a line to the dock's event list (any thread). */
     private void note(String text) {
         String line = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss")) + "  " + text + "\n";
-        SwingUtilities.invokeLater(() -> eventLog.append(line));
-        logger().info(text);
+        SwingUtilities.invokeLater(() -> eventLog.append(line)); // on screen only, not in the log file
     }
 
     @Override

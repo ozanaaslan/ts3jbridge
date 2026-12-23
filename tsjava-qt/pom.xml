@@ -25,6 +25,17 @@
             <artifactId>qtjambi</artifactId>
             <version>${qtjambi.version}</version>
         </dependency>
+        <!-- the client's browser, for Ui.webDock -->
+        <dependency>
+            <groupId>io.qtjambi</groupId>
+            <artifactId>qtjambi-webenginewidgets</artifactId>
+            <version>${qtjambi.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>io.qtjambi</groupId>
+            <artifactId>qtjambi-webenginecore</artifactId>
+            <version>${qtjambi.version}</version>
+        </dependency>
         <!-- Tests run against the Qt libraries of an installed TeamSpeak client on Windows; skipped if there is none. -->
         <dependency>
             <groupId>io.qtjambi</groupId>

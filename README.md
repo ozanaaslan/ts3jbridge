@@ -31,7 +31,8 @@ Drop the file onto the module manager and write `!roll` in a chat. That's all.
 
 1. Download the `.ts3_plugin` file for your system from the [releases](../../releases).
 2. Close TeamSpeak and double-click the file.
-3. Start TeamSpeak and open **Plugins → TSJava Module Bridge → Module Manager…**
+3. Start TeamSpeak and open **Plugins → TSJava Module Bridge → Module Manager…** A few examples are included.
+   They are switched off until you enable them.
 
 Java is included. TSJava is tested on Windows with TeamSpeak 3.6.2. The Linux and macOS versions are built but
 have not been tried in a real client yet. It does not work with the new TeamSpeak client (versions 5 and 6).

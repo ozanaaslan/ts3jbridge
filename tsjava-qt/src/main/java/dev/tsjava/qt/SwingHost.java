@@ -7,12 +7,15 @@ import io.qt.core.Qt;
 import io.qt.widgets.QWidget;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
+import java.awt.Dialog;
 import java.awt.EventQueue;
 import java.awt.Frame;
 import java.lang.reflect.Constructor;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
+import javax.swing.JRootPane;
 import javax.swing.SwingConstants;
+import javax.swing.Timer;
 
 /**
  * A native Qt widget whose window handle parents an AWT embedded frame
@@ -37,6 +40,7 @@ final class SwingHost extends QWidget {
     private volatile int hintHeight;
     private volatile boolean released;
     private int attachFailures; // Swing thread
+    private final Timer settle = new Timer(120, e -> settled());
 
     SwingHost(QWidget parent, java.util.function.Supplier<? extends JComponent> content, Logger logger, int hintWidth, int hintHeight) {
         super(parent);
@@ -44,6 +48,7 @@ final class SwingHost extends QWidget {
         this.logger = logger;
         this.hintWidth = hintWidth;
         this.hintHeight = hintHeight;
+        settle.setRepeats(false);
         setAttribute(Qt.WidgetAttribute.WA_DontCreateNativeAncestors, true); // leave TeamSpeak's widgets alone
         setAttribute(Qt.WidgetAttribute.WA_NativeWindow, true);
         setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent, true);
@@ -106,7 +111,12 @@ final class SwingHost extends QWidget {
             try {
                 Frame f = Embedding.create(handle);
                 f.setLayout(new BorderLayout());
-                f.add(component, BorderLayout.CENTER);
+                // With a root pane Swing draws into a buffer first. Without one, every change of size shows an empty panel.
+                JRootPane root = new JRootPane();
+                root.getContentPane().setLayout(new BorderLayout());
+                root.getContentPane().add(component, BorderLayout.CENTER);
+                f.setBackground(root.getContentPane().getBackground());
+                f.add(root, BorderLayout.CENTER);
                 frame = f;
                 layoutFrame();
                 f.setVisible(true);
@@ -124,6 +134,21 @@ final class SwingHost extends QWidget {
                 }
             }
         });
+    }
+
+    /** UI thread: new content in a new frame. Works also if embedding was given up before. */
+    void reload() {
+        if (released) {
+            return;
+        }
+        EventQueue.invokeLater(() -> {
+            component = null;
+            attachFailures = 0;
+        });
+        attachedHandle = 0;
+        if (isVisible()) {
+            attach(); // otherwise when it is shown
+        }
     }
 
     private JComponent create() {
@@ -151,6 +176,16 @@ final class SwingHost extends QWidget {
         if (f.getWidth() != w || f.getHeight() != h || f.getX() != 0 || f.getY() != 0) {
             f.setBounds(0, 0, Math.max(w, 1), Math.max(h, 1));
             f.validate();
+            settle.restart();
+        }
+    }
+
+    /** Swing thread: the size has not changed for a moment. Draws everything once more, whatever got lost on the way. */
+    private void settled() {
+        Frame f = frame;
+        if (f != null && !released) {
+            f.validate();
+            f.repaint();
         }
     }
 
@@ -244,7 +279,10 @@ final class SwingHost extends QWidget {
 
         static Frame create(long handle) throws ReflectiveOperationException {
             Constructor<?> ctor = Class.forName(CLASS).getConstructor(long.class);
-            return (Frame) ctor.newInstance(handle);
+            Frame f = (Frame) ctor.newInstance(handle);
+            // Java cannot block a frame it does not own: every modal dialog would end in a NullPointerException.
+            f.setModalExclusionType(Dialog.ModalExclusionType.APPLICATION_EXCLUDE);
+            return f;
         }
     }
 }

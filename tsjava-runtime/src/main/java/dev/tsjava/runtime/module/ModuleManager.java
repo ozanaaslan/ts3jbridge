@@ -49,7 +49,10 @@ public final class ModuleManager implements ModuleRegistry {
     private final UiHooks ui;
     private final ClassLoader apiLoader = Module.class.getClassLoader();
     private final Path disabledFile;
+    private final Path enabledFile;
     private final Set<String> disabledIds = new java.util.TreeSet<>();
+    /** Modules the user switched on; only matters for those that do not start by themselves. */
+    private final Set<String> enabledIds = new java.util.TreeSet<>();
     private final List<Runnable> changeListeners = new CopyOnWriteArrayList<>();
 
     /** UI integration: per-module {@link Ui}, cleanup, and the QtJambi loader for modules using raw Qt. */
@@ -72,12 +75,17 @@ public final class ModuleManager implements ModuleRegistry {
 
     public ModuleManager(Path modulesDir, Path configDir, RuntimeLog log, EventBusImpl eventBus, TeamSpeak teamSpeak, UiHooks ui) {
         this.ui = ui;
-        this.disabledFile = configDir.resolve("disabled-modules.txt");
-        readDisabled();
         this.modulesDir = modulesDir;
         this.configDir = configDir;
         this.log = log;
         this.logger = log.logger("tsjava:modules");
+        this.disabledFile = configDir.resolve("disabled-modules.txt");
+        this.enabledFile = configDir.resolve("enabled-modules.txt");
+        readIds(disabledFile, disabledIds);
+        readIds(enabledFile, enabledIds);
+        // Java keeps a jar open once a module has read a file from it by URL (getResource); it could then
+        // not be replaced or deleted on Windows.
+        java.net.URLConnection.setDefaultUseCaches("jar", false);
         this.eventBus = eventBus;
         this.teamSpeak = teamSpeak;
     }
@@ -87,7 +95,7 @@ public final class ModuleManager implements ModuleRegistry {
     public synchronized void loadAndEnableAll() {
         List<ModuleEntry> discovered = discover();
         for (ModuleEntry e : discovered) {
-            if (e.state == ModuleState.DISCOVERED && disabledIds.contains(e.descriptor.id())) {
+            if (e.state == ModuleState.DISCOVERED && isOff(e.descriptor)) {
                 e.state = ModuleState.DISABLED;
             }
         }
@@ -142,6 +150,10 @@ public final class ModuleManager implements ModuleRegistry {
         changeListeners.add(listener);
     }
 
+    public void removeChangeListener(Runnable listener) {
+        changeListeners.remove(listener);
+    }
+
     private void fireChanged() {
         for (Runnable r : changeListeners) {
             try {
@@ -152,8 +164,13 @@ public final class ModuleManager implements ModuleRegistry {
         }
     }
 
+    /** Whether the module is meant to be off: switched off by the user, or not switched on yet if it does not start by itself. */
     public synchronized boolean isDisabled(String id) {
-        return disabledIds.contains(id);
+        return disabledIds.contains(id) || find(id).map(m -> isOff(((ModuleEntry) m).descriptor)).orElse(false);
+    }
+
+    private boolean isOff(ModuleDescriptorImpl d) {
+        return disabledIds.contains(d.id()) || !d.autostart() && !enabledIds.contains(d.id());
     }
 
     /** Enables a module (and the modules it needs) and clears its "disabled" mark. */
@@ -183,7 +200,7 @@ public final class ModuleManager implements ModuleRegistry {
             stop(d, ModuleState.DISABLED, null);
         }
         stop(e, ModuleState.DISABLED, null);
-        if (!disabledIds.contains(id)) {
+        if (!isDisabled(id)) {
             enableWithDependencies(id, new HashSet<>());
         }
         java.util.Collections.reverse(dependents);
@@ -216,7 +233,15 @@ public final class ModuleManager implements ModuleRegistry {
             target = modulesDir.resolve(id + (ModuleDescriptorImpl.isScript(jar) ? ".js" : ".jar"));
         }
         if (!jar.toAbsolutePath().normalize().equals(target.toAbsolutePath().normalize())) {
-            Files.copy(jar, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            try {
+                replace(jar, target);
+            } catch (IOException ex) {
+                if (existing != null) { // go on with the old version
+                    startAgain(existing, dependents);
+                    fireChanged();
+                }
+                throw ex;
+            }
         }
         if (existing == null) {
             entries.add(new ModuleEntry(descriptor, target));
@@ -233,6 +258,52 @@ public final class ModuleManager implements ModuleRegistry {
         return id;
     }
 
+    private void startAgain(ModuleEntry e, List<ModuleEntry> dependents) {
+        if (!isDisabled(e.descriptor.id())) {
+            enableWithDependencies(e.descriptor.id(), new HashSet<>());
+        }
+        for (int i = dependents.size() - 1; i >= 0; i--) {
+            enableWithDependencies(dependents.get(i).descriptor.id(), new HashSet<>());
+        }
+    }
+
+    /** Copies next to the target first, so that a failure never leaves half a file. */
+    private static void replace(Path source, Path target) throws IOException {
+        Path copy = target.resolveSibling(target.getFileName() + ".new");
+        try {
+            Files.copy(source, copy, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            whenReleased(() -> Files.move(copy, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING));
+        } finally {
+            Files.deleteIfExists(copy);
+        }
+    }
+
+    @FunctionalInterface
+    private interface FileStep {
+        void run() throws IOException;
+    }
+
+    /** Windows refuses while the file is open. A stopped module may have left streams for the garbage collector. */
+    private static void whenReleased(FileStep step) throws IOException {
+        for (int attempt = 1; ; attempt++) {
+            try {
+                step.run();
+                return;
+            } catch (java.nio.file.FileSystemException ex) {
+                if (attempt == 4) {
+                    throw ex;
+                }
+                System.gc();
+                try {
+                    Thread.sleep(100L * attempt);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw ex;
+                }
+            }
+        }
+    }
+
     /** Stops a module and deletes its jar. */
     public synchronized void remove(String id) throws IOException {
         ModuleEntry e = entry(id);
@@ -241,9 +312,9 @@ public final class ModuleManager implements ModuleRegistry {
         }
         stop(e, ModuleState.DISABLED, null);
         cleanup(e);
-        Files.deleteIfExists(e.file);
+        whenReleased(() -> Files.deleteIfExists(e.file));
         entries.remove(e);
-        setDisabled(id, false);
+        forget(id);
         logger.info("Removed {} ({})", id, e.file.getFileName());
         fireChanged();
     }
@@ -259,9 +330,9 @@ public final class ModuleManager implements ModuleRegistry {
             }
             entries.add(e);
             added.add(e.descriptor.id());
-            if (e.state == ModuleState.DISCOVERED && !disabledIds.contains(e.descriptor.id())) {
+            if (e.state == ModuleState.DISCOVERED && !isDisabled(e.descriptor.id())) {
                 enableWithDependencies(e.descriptor.id(), new HashSet<>());
-            } else if (disabledIds.contains(e.descriptor.id())) {
+            } else if (e.state == ModuleState.DISCOVERED) {
                 e.state = ModuleState.DISABLED;
             }
         }
@@ -290,7 +361,7 @@ public final class ModuleManager implements ModuleRegistry {
                 fresh.fail("Missing dependency '" + dep + "'");
                 return;
             }
-            if (disabledIds.contains(dep)) {
+            if (isDisabled(dep)) {
                 fresh.fail("Dependency '" + dep + "' is disabled");
                 return;
             }
@@ -322,7 +393,7 @@ public final class ModuleManager implements ModuleRegistry {
     /** Modules that failed because {@code id} was missing or disabled get another chance. */
     private void retryDependents(String id) {
         for (ModuleEntry d : List.copyOf(entries)) {
-            if (d.state == ModuleState.FAILED && d.descriptor.depends().contains(id) && !disabledIds.contains(d.descriptor.id())) {
+            if (d.state == ModuleState.FAILED && d.descriptor.depends().contains(id) && !isDisabled(d.descriptor.id())) {
                 enableWithDependencies(d.descriptor.id(), new HashSet<>());
             }
         }
@@ -368,28 +439,43 @@ public final class ModuleManager implements ModuleRegistry {
     }
 
     private void setDisabled(String id, boolean disabled) {
-        boolean changed = disabled ? disabledIds.add(id) : disabledIds.remove(id);
-        if (changed) {
-            try {
-                Files.createDirectories(disabledFile.getParent());
-                Files.write(disabledFile, disabledIds, StandardCharsets.UTF_8);
-            } catch (IOException ex) {
-                logger.warn("Could not save {}", disabledFile, ex);
-            }
+        if (disabled ? disabledIds.add(id) : disabledIds.remove(id)) {
+            writeIds(disabledFile, disabledIds);
+        }
+        if (disabled ? enabledIds.remove(id) : enabledIds.add(id)) {
+            writeIds(enabledFile, enabledIds);
         }
     }
 
-    private void readDisabled() {
+    private void forget(String id) {
+        if (disabledIds.remove(id)) {
+            writeIds(disabledFile, disabledIds);
+        }
+        if (enabledIds.remove(id)) {
+            writeIds(enabledFile, enabledIds);
+        }
+    }
+
+    private void writeIds(Path file, Set<String> ids) {
         try {
-            if (Files.exists(disabledFile)) {
-                for (String line : Files.readAllLines(disabledFile, StandardCharsets.UTF_8)) {
+            Files.createDirectories(file.getParent());
+            Files.write(file, ids, StandardCharsets.UTF_8);
+        } catch (IOException ex) {
+            logger.warn("Could not save {}", file, ex);
+        }
+    }
+
+    private void readIds(Path file, Set<String> ids) {
+        try {
+            if (Files.exists(file)) {
+                for (String line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
                     if (!line.isBlank()) {
-                        disabledIds.add(line.strip());
+                        ids.add(line.strip());
                     }
                 }
             }
         } catch (IOException ex) {
-            logger.warn("Could not read {}", disabledFile, ex);
+            logger.warn("Could not read {}", file, ex);
         }
     }
 

@@ -7,8 +7,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
 
+/** @param autostart false: a file found in the modules folder stays off until the user enables it once */
 record ModuleDescriptorImpl(String id, String name, String version, String description, List<String> authors, String mainClass,
-                            List<String> depends, List<String> softDepends) implements ModuleDescriptor {
+                            List<String> depends, List<String> softDepends, boolean autostart) implements ModuleDescriptor {
+
+    ModuleDescriptorImpl(String id, String name, String version, String description, List<String> authors, String mainClass,
+                         List<String> depends, List<String> softDepends) {
+        this(id, name, version, description, authors, mainClass, depends, softDepends, true);
+    }
 
     static final String FILE_NAME = "module.json";
     private static final Pattern ID = Pattern.compile("[a-z0-9][a-z0-9._-]{0,63}");
@@ -35,7 +41,11 @@ record ModuleDescriptorImpl(String id, String name, String version, String descr
         if (depends.contains(id) || softDepends.contains(id)) {
             throw new IllegalArgumentException("Module '" + id + "' depends on itself");
         }
-        return new ModuleDescriptorImpl(id, name, version, description, authors, main, depends, softDepends);
+        Object autostart = root.get("autostart");
+        if (autostart != null && !(autostart instanceof Boolean)) {
+            throw new IllegalArgumentException(FILE_NAME + ": \"autostart\" must be true or false");
+        }
+        return new ModuleDescriptorImpl(id, name, version, description, authors, main, depends, softDepends, !Boolean.FALSE.equals(autostart));
     }
 
     /** Main class behind every script, in lib/js/tsjava-js.jar. */
@@ -49,7 +59,7 @@ record ModuleDescriptorImpl(String id, String name, String version, String descr
 
     /**
      * Describes a .js module from the comment at its top ({@code // @name Dice}: id, name, version,
-     * description, author, depends, softDepends). Everything is optional; the id defaults to the file name.
+     * description, author, depends, softDepends, autostart). Everything is optional; the id defaults to the file name.
      */
     static ModuleDescriptorImpl parseScript(String fileName, String source) {
         Map<String, String> tags = new java.util.HashMap<>();
@@ -74,7 +84,7 @@ record ModuleDescriptorImpl(String id, String name, String version, String descr
         }
         String author = tags.get("author");
         return new ModuleDescriptorImpl(id, tags.getOrDefault("name", base), tags.getOrDefault("version", "0.0.0"), tags.getOrDefault("description", ""),
-                author == null ? List.of() : List.of(author), SCRIPT_MAIN, depends, softDepends);
+                author == null ? List.of() : List.of(author), SCRIPT_MAIN, depends, softDepends, !"false".equalsIgnoreCase(tags.get("autostart")));
     }
 
     private static List<String> words(String list) {

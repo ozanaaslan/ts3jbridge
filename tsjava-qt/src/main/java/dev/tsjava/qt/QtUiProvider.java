@@ -95,6 +95,18 @@ public final class QtUiProvider implements UiProvider {
         return provider;
     }
 
+    /** Whether the client has Qt WebEngine and QtJambi's part for it is installed. */
+    boolean hasBrowser() {
+        try {
+            Class.forName("io.qt.webengine.widgets.QWebEngineView", false, QtUiProvider.class.getClassLoader());
+            String os = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT);
+            return os.contains("mac") || java.nio.file.Files.exists(java.nio.file.Path.of(QCoreApplication.applicationDirPath(),
+                    os.startsWith("win") ? "QtWebEngineProcess.exe" : "QtWebEngineProcess")) || System.getenv("QTWEBENGINEPROCESS_PATH") != null;
+        } catch (ClassNotFoundException | LinkageError e) {
+            return false;
+        }
+    }
+
     private void initialize() {
         Thread.currentThread().setContextClassLoader(qtJambiLoader);
         long t0 = System.nanoTime();
@@ -418,6 +430,38 @@ public final class QtUiProvider implements UiProvider {
             actions = next.actions();
         }
         return current;
+    }
+
+    private ButtonMenu microphoneMenu; // UI thread
+    private ButtonMenu speakerMenu; // UI thread
+    private Bubbles bubbles; // UI thread
+
+    ButtonMenu microphoneMenu(QMainWindow main) {
+        if (microphoneMenu == null) {
+            microphoneMenu = new ButtonMenu(main, "TsjavaMicrophoneMenu", ButtonMenu::microphone);
+        }
+        return microphoneMenu;
+    }
+
+    ButtonMenu speakerMenu(QMainWindow main) {
+        if (speakerMenu == null) {
+            speakerMenu = new ButtonMenu(main, "TsjavaSpeakerMenu", ButtonMenu::speaker);
+        }
+        return speakerMenu;
+    }
+
+    void releaseButtonMenu(ButtonMenu menu) {
+        if (menu.release()) {
+            microphoneMenu = microphoneMenu == menu ? null : microphoneMenu;
+            speakerMenu = speakerMenu == menu ? null : speakerMenu;
+        }
+    }
+
+    Bubbles bubbles(QMainWindow main) {
+        if (bubbles == null) {
+            bubbles = new Bubbles(main, logger);
+        }
+        return bubbles;
     }
 
     /** An action by menu path (last element is the entry), or null. */

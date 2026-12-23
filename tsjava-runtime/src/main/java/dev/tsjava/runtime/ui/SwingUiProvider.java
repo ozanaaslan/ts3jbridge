@@ -111,6 +111,24 @@ public final class SwingUiProvider implements UiProvider {
         }
 
         @Override
+        public MenuRef speakerMenu() {
+            warnOnce(owner, logger, "The speaker menu");
+            return NoOp.MENU;
+        }
+
+        @Override
+        public dev.tsjava.api.ui.Bubble bubble(dev.tsjava.api.client.Client client) {
+            warnOnce(owner, logger, "Text next to clients");
+            return NoOp.BUBBLE;
+        }
+
+        @Override
+        public MenuRef microphoneMenu() {
+            warnOnce(owner, logger, "The microphone menu");
+            return NoOp.MENU;
+        }
+
+        @Override
         public UiAction addToolBarButton(String text, String toolTip, Runnable onClick) {
             warnOnce(owner, logger, "Toolbar buttons");
             return NoOp.ACTION;
@@ -119,6 +137,16 @@ public final class SwingUiProvider implements UiProvider {
         @Override
         public Panel dock(String title, DockArea area, Supplier<? extends JComponent> content) {
             return frame(owner, title, 360, 480, content);
+        }
+
+        @Override
+        public boolean hasBrowser() {
+            return false;
+        }
+
+        @Override
+        public dev.tsjava.api.ui.WebPanel webDock(String title, DockArea area, java.nio.file.Path page) {
+            throw new UnsupportedOperationException("The browser of TeamSpeak is not available here");
         }
 
         @Override
@@ -161,12 +189,14 @@ public final class SwingUiProvider implements UiProvider {
 
     private final class SwingPanel implements Panel {
         private final String owner;
+        private final Supplier<? extends JComponent> content;
         private volatile JFrame frame;
         private volatile Runnable onClosed;
         private volatile boolean removed;
 
         SwingPanel(String owner, String title, int width, int height, Supplier<? extends JComponent> content) {
             this.owner = owner;
+            this.content = content;
             EventQueue.invokeLater(() -> {
                 if (removed) {
                     return;
@@ -217,6 +247,16 @@ public final class SwingUiProvider implements UiProvider {
                 f.setVisible(true);
                 f.setState(java.awt.Frame.NORMAL);
                 f.toFront();
+            });
+            return this;
+        }
+
+        @Override
+        public Panel reload() {
+            onFrame(f -> {
+                f.setContentPane(content.get());
+                f.revalidate();
+                f.repaint();
             });
             return this;
         }

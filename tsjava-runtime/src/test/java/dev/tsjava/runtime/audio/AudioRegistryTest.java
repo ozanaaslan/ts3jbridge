@@ -29,8 +29,14 @@ import org.junit.jupiter.api.io.TempDir;
 class AudioRegistryTest {
 
     private final List<String> calls = new CopyOnWriteArrayList<>();
+    private volatile int pushToTalkReleased;
     private final Ts3Functions sdk = (Ts3Functions) Proxy.newProxyInstance(Ts3Functions.class.getClassLoader(), new Class<?>[] {Ts3Functions.class}, (p, m, a) -> {
         calls.add(m.getName() + " " + Arrays.toString(a));
+        if (m.getName().equals("setClientSelfVariableAsInt")) {
+            pushToTalkReleased = (Integer) a[2];
+        } else if (m.getName().equals("getClientSelfVariableAsInt")) {
+            return pushToTalkReleased;
+        }
         return m.getReturnType() == long.class ? (Object) 77L : m.getReturnType() == int.class ? (Object) 0 : null;
     });
     private final TeamSpeak ts = (TeamSpeak) Proxy.newProxyInstance(TeamSpeak.class.getClassLoader(), new Class<?>[] {TeamSpeak.class}, (p, m, a) -> sdk);
@@ -85,6 +91,74 @@ class AudioRegistryTest {
     void aClipIsMixedWithAVoiceThatIsSentAnyway() {
         audio.speak(server, new AudioClip(new short[] {100, 100, 100, 100}));
         assertEquals(5100, mic(5000, true).samples()[1]);
+    }
+
+    @Test
+    void otherModulesDoNotGetTheVoiceEitherWhileTheMicrophoneIsOpenForASound() {
+        pushToTalkReleased = 1;
+        int[] heard = new int[1];
+        audio.microphone(block -> heard[0] = block.samples()[0]);
+        mic(5000, true);
+        assertEquals(5000, heard[0]);
+        audio.speak(server, new AudioClip(new short[9600]));
+        mic(5000, true);
+        assertEquals(0, heard[0]);
+    }
+
+    @Test
+    void pushToTalkIsOpenedForTheSoundsOnlyAndNeverSendsTheVoice() throws Exception {
+        pushToTalkReleased = 1;
+        short[] hundred = new short[4800];
+        Arrays.fill(hundred, (short) 100);
+        var first = audio.speak(server, new AudioClip(hundred));
+        var second = audio.speak(server, new AudioClip(hundred));
+        assertEquals(0, pushToTalkReleased);
+        assertEquals(200, mic(5000, true).samples()[1]); // TeamSpeak sends now: both sounds, no voice
+        first.setPaused(true);
+        assertEquals(100, mic(5000, true).samples()[1]);
+        first.stop();
+        assertEquals(0, pushToTalkReleased); // the second one still needs it
+        assertTrue(second.isPlaying());
+        second.stop();
+        assertEquals(1, pushToTalkReleased);
+        assertEquals(0, mic(5000, true).samples()[1]); // recorded before TeamSpeak has closed it
+        Thread.sleep(700);
+        assertEquals(0, bus.handlerCount("mod"));
+        assertEquals(1, pushToTalkReleased);
+    }
+
+    @Test
+    void aClipOnlyIHearIsPlayedByTeamSpeakItself() throws Exception {
+        short[] half = new short[24_000 * 2];
+        Arrays.fill(half, (short) 1000);
+        var sound = audio.play(server, new AudioClip(half).volume(0.5));
+        String call = calls.stream().filter(c -> c.startsWith("playWaveFileHandle [1, ")).findFirst().orElseThrow();
+        Path file = Path.of(call.substring("playWaveFileHandle [1, ".length(), call.length() - ", 0]".length()));
+        AudioClip written = AudioClip.load(file);
+        assertEquals(24_000, written.frames());
+        assertEquals(500, written.sample(100, 1, 2));
+        sound.setPaused(true);
+        Thread.sleep(1200);
+        assertTrue(sound.isPlaying()); // paused: not over yet
+        sound.setPaused(false);
+        for (int i = 0; i < 300 && (sound.isPlaying() || Files.exists(file)); i++) {
+            Thread.sleep(10);
+        }
+        assertEquals(false, sound.isPlaying());
+        assertEquals(false, Files.exists(file));
+        assertEquals(1, calls.stream().filter("closeWaveFileHandle [1, 77]"::equals).count());
+    }
+
+    @Test
+    void aCutClipKeepsOnlyThatPart() {
+        short[] ramp = new short[48_000 * 2];
+        for (int i = 0; i < ramp.length; i++) {
+            ramp[i] = (short) (i / 2 / 48);
+        }
+        AudioClip part = new AudioClip(ramp).cut(0.25, 0.5).cut(0.05, 9);
+        assertEquals(0.2, part.seconds(), 1e-9);
+        assertEquals(300, part.sample(0, 0, 2));
+        assertEquals(499, part.sample(part.frames() - 1, 1, 2));
     }
 
     @Test

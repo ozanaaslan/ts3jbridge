@@ -3,7 +3,8 @@
   "name": "Example Module",
   "version": "${project.version}",
   "main": "dev.tsjava.example.ExampleModule",
-  "description": "Logs connection changes and greets you in the chat tab.",
+  "description": "Shows menus, buttons, panels and events. Adds visible things all over the client.",
+  "autostart": false,
   "authors": ["tsjava"],
   "depends": [],
   "softDepends": []

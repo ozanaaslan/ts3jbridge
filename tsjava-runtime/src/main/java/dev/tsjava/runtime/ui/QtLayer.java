@@ -11,6 +11,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.Collections;
+import java.util.List;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
@@ -61,13 +62,20 @@ public final class QtLayer {
             Path clientDir = Path.of(exe).getParent();
             ClassLoader qtJambi = qtJambiLoader();
             if (qtJambi == null) {
-                Path nativeDir = extractNatives(qtLib.resolve("qtjambi-native.jar"), baseDir.resolve("cache").resolve("qtjambi"));
+                List<Path> jars;
+                try (java.util.stream.Stream<Path> files = Files.list(qtLib)) {
+                    jars = files.filter(f -> f.getFileName().toString().matches("qtjambi.*\\.jar")).sorted().toList();
+                }
+                List<Path> natives = jars.stream().filter(f -> f.getFileName().toString().endsWith("-native.jar")).toList();
+                Path nativeDir = extractNatives(natives, baseDir.resolve("cache").resolve("qtjambi"));
                 // Qt itself comes from the client (already loaded); QtJambi's own libraries from our cache.
                 System.setProperty("io.qt.library-path-override", clientDir + File.pathSeparator + nativeDir);
                 System.setProperty("io.qt.no-native-deployment", "true");
-                qtJambi = new URLClassLoader("qtjambi",
-                        new URL[] {qtLib.resolve("qtjambi.jar").toUri().toURL(), qtLib.resolve("qtjambi-native.jar").toUri().toURL()},
-                        ClassLoader.getPlatformClassLoader());
+                URL[] urls = new URL[jars.size()];
+                for (int i = 0; i < urls.length; i++) {
+                    urls[i] = jars.get(i).toUri().toURL();
+                }
+                qtJambi = new URLClassLoader("qtjambi", urls, ClassLoader.getPlatformClassLoader());
                 System.getProperties().put(LOADER_KEY, qtJambi);
             }
             GlueLoader glue = new GlueLoader(qtLib.resolve("tsjava-qt.jar").toUri().toURL(), QtLayer.class.getClassLoader(), qtJambi);
@@ -83,15 +91,29 @@ public final class QtLayer {
         }
     }
 
-    /** Unpacks the native libraries of a QtJambi native jar once per jar version; returns their directory. */
-    static Path extractNatives(Path nativeJar, Path cacheRoot) throws IOException {
-        String stamp = Long.toHexString(Files.size(nativeJar)) + "-" + Long.toHexString(Files.getLastModifiedTime(nativeJar).toMillis());
+    /** Unpacks the native libraries of QtJambi's native jars once per version of them; returns their directory. */
+    static Path extractNatives(List<Path> nativeJars, Path cacheRoot) throws IOException {
+        long size = 0;
+        long time = 0;
+        for (Path jar : nativeJars) {
+            size += Files.size(jar);
+            time = 31 * time + Files.getLastModifiedTime(jar).toMillis();
+        }
+        String stamp = Long.toHexString(size) + "-" + Long.toHexString(time);
         Path target = cacheRoot.resolve(stamp);
         Path done = target.resolve(".complete");
         if (Files.exists(done)) {
             return target;
         }
         Files.createDirectories(target);
+        for (Path jar : nativeJars) {
+            unpack(jar, target);
+        }
+        Files.writeString(done, stamp);
+        return target;
+    }
+
+    private static void unpack(Path nativeJar, Path target) throws IOException {
         try (ZipFile zip = new ZipFile(nativeJar.toFile())) {
             for (ZipEntry e : Collections.list(zip.entries())) {
                 String name = e.getName();
@@ -108,8 +130,6 @@ public final class QtLayer {
                 }
             }
         }
-        Files.writeString(done, stamp);
-        return target;
     }
 
     /** Glue classes: {@code io.qt.*} from the process-wide QtJambi loader, everything else from the runtime. */

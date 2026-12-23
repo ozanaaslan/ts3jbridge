@@ -55,10 +55,12 @@ public final class TsJavaRuntime {
     private volatile Panel managerWindow;
     private static final String MANAGER_TITLE = "TSJava Module Manager";
     private volatile ManagerPanel managerPanel;
+    private volatile long managerRequestedAt;
 
     /** Menu item IDs of ts3plugin_initMenus (native/src/plugin.cpp). */
     private static final int MENU_MODULE_MANAGER = 1;
     private static final int MENU_RELOAD_ALL = 2;
+    private static final int MENU_REFRESH_MANAGER = 3;
 
     TsJavaRuntime(Path baseDir, String platform, String nativeVersion) throws IOException {
         this.baseDir = baseDir.toAbsolutePath();
@@ -141,7 +143,11 @@ public final class TsJavaRuntime {
     private ManagerPanel createManagerPanel(long requestedAt) {
         long t0 = System.nanoTime();
         ManagerPanel panel = new ManagerPanel(this);
+        ManagerPanel old = managerPanel;
         managerPanel = panel;
+        if (old != null) {
+            old.close();
+        }
         logger.info("Module manager content built in {} ms{}", (System.nanoTime() - t0) / 1_000_000,
                 requestedAt == 0 ? " (prepared in advance)" : "");
         if (requestedAt != 0) {
@@ -180,6 +186,7 @@ public final class TsJavaRuntime {
         switch (e.menuItemID()) {
             case MENU_MODULE_MANAGER -> openManager();
             case MENU_RELOAD_ALL -> runModuleOp("Reload all modules", modules::reloadAll);
+            case MENU_REFRESH_MANAGER -> refreshManager();
             default -> { }
         }
     }
@@ -187,9 +194,10 @@ public final class TsJavaRuntime {
     /** Opens (or brings to front) the module manager window. Any thread. */
     public synchronized void openManager() {
         long requestedAt = System.nanoTime();
+        managerRequestedAt = requestedAt;
         Panel window = managerWindow;
         if (window == null) {
-            managerWindow = runtimeUi.window(MANAGER_TITLE, 960, 620, () -> createManagerPanel(requestedAt));
+            managerWindow = runtimeUi.window(MANAGER_TITLE, 960, 620, () -> createManagerPanel(managerRequestedAt));
         } else {
             ManagerPanel panel = managerPanel;
             if (panel != null) {
@@ -197,6 +205,16 @@ public final class TsJavaRuntime {
             }
             window.show();
         }
+    }
+
+    /** Builds the content of the module manager anew, for when it was not drawn properly. Any thread. */
+    public synchronized void refreshManager() {
+        Panel window = managerWindow;
+        if (window != null) {
+            logger.info("Module manager: refresh");
+            window.reload();
+        }
+        openManager();
     }
 
     /** Runs a module operation off the UI threads, one at a time; failures are logged. */

@@ -25,7 +25,37 @@ import java.util.function.Consumer;
 public final class EventBusImpl {
 
     record Handler(String owner, Object key, Class<? extends Event> type, EventPriority priority, boolean ignoreCancelled,
-                   Consumer<Event> consumer, Logger logger, long sequence) {}
+                   Consumer<Event> consumer, Logger logger, long sequence, Failures failures) {
+
+        Handler(String owner, Object key, Class<? extends Event> type, EventPriority priority, boolean ignoreCancelled,
+                Consumer<Event> consumer, Logger logger, long sequence) {
+            this(owner, key, type, priority, ignoreCancelled, consumer, logger, sequence, new Failures());
+        }
+    }
+
+    /** Keeps a handler that fails every time (sound arrives 50 times a second) from flooding the log. */
+    static final class Failures {
+        private static final int SHOWN = 3;
+        private static final long PERIOD_NANOS = 60_000_000_000L;
+        private long periodStart;
+        private int count;
+
+        synchronized void report(Logger logger, String event, Throwable cause, long now) {
+            if (count == 0 || now - periodStart >= PERIOD_NANOS) {
+                if (count > SHOWN) {
+                    logger.error("Handler for {} failed {} more times", event, count - SHOWN);
+                }
+                periodStart = now;
+                count = 0;
+            }
+            count++;
+            if (count <= SHOWN) {
+                logger.error("Handler for {} threw an exception", event, cause);
+            } else if (count == SHOWN + 1) {
+                logger.error("Handler for {} keeps failing; its errors are only counted for the next minute", event);
+            }
+        }
+    }
 
     private static final Comparator<Handler> ORDER =
             Comparator.comparing(Handler::priority).thenComparingLong(Handler::sequence);
@@ -103,7 +133,7 @@ public final class EventBusImpl {
                 handler.consumer().accept(event);
             } catch (Throwable t) {
                 Throwable cause = t instanceof HandlerInvocationException h ? h.getCause() : t;
-                handler.logger().error("Handler for {} threw an exception", event.eventName(), cause);
+                handler.failures().report(handler.logger(), event.eventName(), cause, System.nanoTime());
             }
         }
         return event;

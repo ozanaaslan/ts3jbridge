@@ -22,6 +22,9 @@ public interface Peers {
     /** To everybody in your current channel. */
     Action<Void> send(String text);
 
+    /** To everybody in your channel on this server, also while another server's tab is in front. */
+    Action<Void> sendToChannel(Server server, String text);
+
     /** To everybody on this server. */
     Action<Void> sendToServer(Server server, String text);
 

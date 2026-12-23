@@ -8,6 +8,7 @@ import io.qt.gui.QPixmap;
 import io.qt.widgets.QAbstractItemView;
 import io.qt.widgets.QBoxLayout;
 import io.qt.widgets.QCheckBox;
+import io.qt.widgets.QComboBox;
 import io.qt.widgets.QFrame;
 import io.qt.widgets.QHBoxLayout;
 import io.qt.widgets.QLabel;
@@ -52,6 +53,7 @@ final class ElementViews {
             case Element.Items i -> new ItemsView(slot);
             case Element.Slider s -> new SliderView(slot);
             case Element.Check c -> new CheckView(slot);
+            case Element.Choice c -> new ChoiceView(slot);
             case Element.Input i -> new InputView(slot);
             case Element.Bar b -> new BarView(slot);
             case Element.Line l -> new LineView(slot);
@@ -276,6 +278,42 @@ final class ElementViews {
         }
     }
 
+    private static final class ChoiceView extends View {
+        private final QComboBox box = new QComboBox();
+        private Element.Choice current;
+
+        ChoiceView(Slot slot) {
+            super(slot);
+            widget = box;
+            box.setMinimumWidth(10);
+            box.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed); // long names must not make the info area wide
+            box.textActivated.connect(Slots.<String>accept(text -> {
+                Element.Choice now = current;
+                if (now.onChoose() != null) {
+                    slot.perform(() -> now.onChoose().accept(text));
+                }
+            }));
+        }
+
+        @Override
+        boolean show(Element e) {
+            if (!(e instanceof Element.Choice c)) {
+                return false;
+            }
+            if (current == null || !current.options().equals(c.options())) {
+                box.clear();
+                box.addItems(c.options());
+            }
+            current = c;
+            box.setEnabled(c.onChoose() != null);
+            int index = c.options().indexOf(c.chosen());
+            if (box.currentIndex() != index && !box.view().isVisible()) { // not while the user is choosing
+                box.setCurrentIndex(index);
+            }
+            return true;
+        }
+    }
+
     private static final class InputView extends View {
         private final QLineEdit line = new QLineEdit();
         private Element.Input current;
@@ -318,7 +356,7 @@ final class ElementViews {
             if (!(e instanceof Element.Bar b)) {
                 return false;
             }
-            bar.setFormat(plain(b.label()).replace("%", "%%"));
+            bar.setFormat(plain(b.label()).replaceAll("%(?=[pvm])", "%\u200B")); // Qt would put numbers there, and knows no escape
             bar.setValue((int) Math.round(Math.max(0, Math.min(1, b.value())) * 1000));
             return true;
         }

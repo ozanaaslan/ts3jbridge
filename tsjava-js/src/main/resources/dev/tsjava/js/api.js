@@ -108,6 +108,7 @@
         list: function (items, f) { return host.list(Array.prototype.map.call(items, String), f || null); },
         slider: function (label, min, max, v, f) { return host.slider(String(label), min, max, v, fn(f, "w.slider(label, min, max, value, ...)")); },
         check: function (label, on, f) { return host.check(String(label), !!on, fn(f, "w.check(label, on, ...)")); },
+        choice: function (options, chosen, f) { return host.choice(Array.prototype.map.call(options, String), String(chosen), f || null); },
         input: function (hint, f) { return host.input(String(hint), fn(f, "w.input(hint, ...)")); },
         bar: function (label, v) { return host.bar(String(label), v); },
         line: function () { return host.line(); },

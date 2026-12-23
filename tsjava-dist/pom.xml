@@ -101,6 +101,76 @@
                                     <outputDirectory>${project.build.directory}/jars/lib/qt</outputDirectory>
                                 </artifactItem>
                                 <artifactItem>
+                                    <groupId>io.qtjambi</groupId>
+                                    <artifactId>qtjambi-network</artifactId>
+                                    <version>${qtjambi.version}</version>
+                                    <destFileName>qtjambi-network.jar</destFileName>
+                                    <outputDirectory>${project.build.directory}/jars/lib/qt</outputDirectory>
+                                </artifactItem>
+                                <artifactItem>
+                                    <groupId>io.qtjambi</groupId>
+                                    <artifactId>qtjambi-network-native-${qtjambi.native}</artifactId>
+                                    <version>${qtjambi.version}</version>
+                                    <destFileName>qtjambi-network-native.jar</destFileName>
+                                    <outputDirectory>${project.build.directory}/jars/lib/qt</outputDirectory>
+                                </artifactItem>
+                                <artifactItem>
+                                    <groupId>io.qtjambi</groupId>
+                                    <artifactId>qtjambi-printsupport</artifactId>
+                                    <version>${qtjambi.version}</version>
+                                    <destFileName>qtjambi-printsupport.jar</destFileName>
+                                    <outputDirectory>${project.build.directory}/jars/lib/qt</outputDirectory>
+                                </artifactItem>
+                                <artifactItem>
+                                    <groupId>io.qtjambi</groupId>
+                                    <artifactId>qtjambi-printsupport-native-${qtjambi.native}</artifactId>
+                                    <version>${qtjambi.version}</version>
+                                    <destFileName>qtjambi-printsupport-native.jar</destFileName>
+                                    <outputDirectory>${project.build.directory}/jars/lib/qt</outputDirectory>
+                                </artifactItem>
+                                <artifactItem>
+                                    <groupId>io.qtjambi</groupId>
+                                    <artifactId>qtjambi-webchannel</artifactId>
+                                    <version>${qtjambi.version}</version>
+                                    <destFileName>qtjambi-webchannel.jar</destFileName>
+                                    <outputDirectory>${project.build.directory}/jars/lib/qt</outputDirectory>
+                                </artifactItem>
+                                <artifactItem>
+                                    <groupId>io.qtjambi</groupId>
+                                    <artifactId>qtjambi-webchannel-native-${qtjambi.native}</artifactId>
+                                    <version>${qtjambi.version}</version>
+                                    <destFileName>qtjambi-webchannel-native.jar</destFileName>
+                                    <outputDirectory>${project.build.directory}/jars/lib/qt</outputDirectory>
+                                </artifactItem>
+                                <artifactItem>
+                                    <groupId>io.qtjambi</groupId>
+                                    <artifactId>qtjambi-webenginecore</artifactId>
+                                    <version>${qtjambi.version}</version>
+                                    <destFileName>qtjambi-webenginecore.jar</destFileName>
+                                    <outputDirectory>${project.build.directory}/jars/lib/qt</outputDirectory>
+                                </artifactItem>
+                                <artifactItem>
+                                    <groupId>io.qtjambi</groupId>
+                                    <artifactId>qtjambi-webenginecore-native-${qtjambi.native}</artifactId>
+                                    <version>${qtjambi.version}</version>
+                                    <destFileName>qtjambi-webenginecore-native.jar</destFileName>
+                                    <outputDirectory>${project.build.directory}/jars/lib/qt</outputDirectory>
+                                </artifactItem>
+                                <artifactItem>
+                                    <groupId>io.qtjambi</groupId>
+                                    <artifactId>qtjambi-webenginewidgets</artifactId>
+                                    <version>${qtjambi.version}</version>
+                                    <destFileName>qtjambi-webenginewidgets.jar</destFileName>
+                                    <outputDirectory>${project.build.directory}/jars/lib/qt</outputDirectory>
+                                </artifactItem>
+                                <artifactItem>
+                                    <groupId>io.qtjambi</groupId>
+                                    <artifactId>qtjambi-webenginewidgets-native-${qtjambi.native}</artifactId>
+                                    <version>${qtjambi.version}</version>
+                                    <destFileName>qtjambi-webenginewidgets-native.jar</destFileName>
+                                    <outputDirectory>${project.build.directory}/jars/lib/qt</outputDirectory>
+                                </artifactItem>
+                                <artifactItem>
                                     <groupId>dev.tsjava</groupId>
                                     <artifactId>tsjava-js</artifactId>
                                     <destFileName>tsjava-js.jar</destFileName>

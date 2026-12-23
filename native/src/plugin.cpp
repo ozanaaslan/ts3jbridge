@@ -150,6 +150,7 @@ std::vector<std::vector<std::string>> parseRows(const std::string& text) {
 TSJAVA_EXPORT void ts3plugin_initMenus(struct PluginMenuItem*** menuItems, char** menuIcon) {
     std::vector<PluginMenuItem*> items;
     items.push_back(newMenuItem(PLUGIN_MENU_TYPE_GLOBAL, 1, "Module Manager\xE2\x80\xA6"));
+    items.push_back(newMenuItem(PLUGIN_MENU_TYPE_GLOBAL, 3, "Refresh Module Manager"));
     items.push_back(newMenuItem(PLUGIN_MENU_TYPE_GLOBAL, 2, "Reload all modules"));
     if (g_host) {
         for (const auto& row : parseRows(g_host->menuItems(g_pluginId))) {

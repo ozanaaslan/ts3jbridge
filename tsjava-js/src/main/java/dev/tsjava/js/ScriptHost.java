@@ -371,6 +371,10 @@ public final class ScriptHost {
         return Element.check(label, on, v -> handle(f, v));
     }
 
+    public Element choice(String[] options, String chosen, Function f) {
+        return Element.choice(List.of(options), chosen, f == null ? null : v -> handle(f, v));
+    }
+
     public Element input(String hint, Function f) {
         return Element.input(hint, t -> handle(f, t));
     }

@@ -114,6 +114,73 @@ final class QtUi implements Ui {
     }
 
     @Override
+    public MenuRef microphoneMenu() {
+        op(main -> {
+            ButtonMenu menu = provider.microphoneMenu(main);
+            menu.use();
+            add(shuttingDown -> provider.releaseButtonMenu(menu));
+        });
+        return new QtMenu("microphone button", main -> provider.microphoneMenu(main).menu());
+    }
+
+    @Override
+    public MenuRef speakerMenu() {
+        op(main -> {
+            ButtonMenu menu = provider.speakerMenu(main);
+            menu.use();
+            add(shuttingDown -> provider.releaseButtonMenu(menu));
+        });
+        return new QtMenu("speaker button", main -> provider.speakerMenu(main).menu());
+    }
+
+    @Override
+    public dev.tsjava.api.ui.Bubble bubble(dev.tsjava.api.client.Client client) {
+        return new QtBubble(client);
+    }
+
+    private final class QtBubble implements dev.tsjava.api.ui.Bubble, Element {
+        private final dev.tsjava.api.client.Client client;
+        private Bubbles.Entry entry; // UI thread
+        private boolean removed; // UI thread
+
+        QtBubble(dev.tsjava.api.client.Client client) {
+            this.client = client;
+        }
+
+        @Override
+        public dev.tsjava.api.ui.Bubble setText(String text) {
+            op(main -> {
+                if (removed) {
+                    return;
+                }
+                if (entry == null) {
+                    entry = provider.bubbles(main).add(client);
+                    add(this);
+                }
+                entry.setText(text == null ? "" : text);
+            });
+            return this;
+        }
+
+        @Override
+        public void remove() {
+            op(main -> {
+                forget(this);
+                dispose(false);
+            });
+        }
+
+        @Override
+        public void dispose(boolean shuttingDown) {
+            removed = true;
+            if (entry != null) {
+                entry.remove();
+                entry = null;
+            }
+        }
+    }
+
+    @Override
     public Panel dock(String title, DockArea area, Supplier<? extends JComponent> content) {
         QtPanel panel = new QtPanel(title, content, 360, 480);
         op(new QtUiProvider.Op() {
@@ -132,6 +199,30 @@ final class QtUi implements Ui {
             }
         });
         return panel;
+    }
+
+    static Qt.DockWidgetArea area(DockArea area) {
+        return switch (area) {
+            case LEFT -> Qt.DockWidgetArea.LeftDockWidgetArea;
+            case RIGHT -> Qt.DockWidgetArea.RightDockWidgetArea;
+            case TOP -> Qt.DockWidgetArea.TopDockWidgetArea;
+            case BOTTOM -> Qt.DockWidgetArea.BottomDockWidgetArea;
+        };
+    }
+
+    @Override
+    public boolean hasBrowser() {
+        return provider.isAvailable() && provider.hasBrowser();
+    }
+
+    @Override
+    public dev.tsjava.api.ui.WebPanel webDock(String title, DockArea area, java.nio.file.Path page) {
+        if (!hasBrowser()) {
+            throw new UnsupportedOperationException("The browser of TeamSpeak is not available here");
+        }
+        WebDock dock = new WebDock(provider, owner, title, page);
+        op(main -> dock.create(main, area));
+        return dock;
     }
 
     @Override
@@ -292,6 +383,15 @@ final class QtUi implements Ui {
         }
 
         @Override
+        public UiAction addCheck(String text, boolean checked, java.util.function.Consumer<Boolean> onChange) {
+            QtAction[] self = new QtAction[1];
+            self[0] = new QtAction(text, () -> onChange.accept(self[0].checked));
+            self[0].checked = checked;
+            op(main -> self[0].attach(resolve(main), null, label));
+            return self[0];
+        }
+
+        @Override
         public UiAction insertAction(String beforeText, String text, Runnable onClick) {
             QtAction action = new QtAction(text, onClick);
             op(main -> action.attach(resolve(main), beforeText, label));
@@ -382,6 +482,9 @@ final class QtUi implements Ui {
             action = new QAction(text, null);
             apply();
             action.triggered.connect(Slots.run(() -> {
+                if (action.isCheckable()) {
+                    checked = action.isChecked(); // Qt has already changed it
+                }
                 owner.logger.debug("Action triggered: {}", text);
                 QtUiProvider.call(owner, onClick);
             }));
@@ -543,12 +646,7 @@ final class QtUi implements Ui {
             dock = new PanelDock(title, main, this::fireClosed);
             dock.setObjectName(hostName + ":dock");
             dock.setWidget(newHost(dock));
-            main.addDockWidget(switch (area) {
-                case LEFT -> Qt.DockWidgetArea.LeftDockWidgetArea;
-                case RIGHT -> Qt.DockWidgetArea.RightDockWidgetArea;
-                case TOP -> Qt.DockWidgetArea.TopDockWidgetArea;
-                case BOTTOM -> Qt.DockWidgetArea.BottomDockWidgetArea;
-            }, dock);
+            main.addDockWidget(QtUi.area(area), dock);
             dock.show();
             add(this);
         }
@@ -691,6 +789,15 @@ final class QtUi implements Ui {
                     top.activateWindow();
                 }
             });
+            return this;
+        }
+
+        @Override
+        public Panel reload() {
+            if (fallbackPanel != null) {
+                fallbackPanel.reload();
+            }
+            onUi(p -> hosts.stream().filter(QtUiProvider::alive).forEach(SwingHost::reload));
             return this;
         }
 
