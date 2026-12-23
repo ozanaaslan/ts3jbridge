@@ -43,9 +43,9 @@ jobs:
           architecture: ${{ matrix.java-arch }}
           cache: maven
 
-      - name: Install the X11 headers
+      - name: Install the headers for recording
         if: matrix.platform == 'linux_amd64'
-        run: sudo apt-get update && sudo apt-get install -y libx11-dev
+        run: sudo apt-get update && sudo apt-get install -y libx11-dev libpulse-dev libdbus-1-dev libpipewire-0.3-dev
 
       - name: Build native plugin
         shell: bash
