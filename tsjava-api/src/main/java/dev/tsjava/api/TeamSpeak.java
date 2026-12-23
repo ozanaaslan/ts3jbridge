@@ -37,6 +37,16 @@ public interface TeamSpeak {
         return uniqueId -> dev.tsjava.api.client.Contacts.Relation.NONE;
     }
 
+    /** A person by unique ID, also while offline. */
+    default dev.tsjava.api.client.User user(String uniqueId) {
+        return new dev.tsjava.api.client.User(this, uniqueId);
+    }
+
+    /** The person behind a client. */
+    default dev.tsjava.api.client.User user(dev.tsjava.api.client.Client client) {
+        return user(client.uniqueId());
+    }
+
     /** Where {@link #printToTab} writes to. */
     enum MessageTarget {
         SERVER,

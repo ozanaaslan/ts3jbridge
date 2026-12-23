@@ -236,7 +236,9 @@ server.setMicrophoneMuted(true);</pre>
 <tr><td><code>Server</code></td><td>name, channels, rootChannels, clients, self, currentChannel, findClients, clientByUid, channelNamed</td><td>sendMessage, print, setNickname, setAway, setMicrophoneMuted, setSpeakersMuted, newChannel, groups, bans, ban</td></tr>
 <tr><td><code>Channel</code></td><td>name, topic, description, path, parent, children, clients, maxClients, hasPassword</td><td>join, sendMessage, subscribe, unsubscribe, edit, delete, files, upload, createFolder</td></tr>
 <tr><td><code>Client</code></td><td>nickname, uniqueId, channel, isTalking, isAway, isMicrophoneMuted, groups, isInGroup, country</td><td>sendMessage, poke, moveTo, kickFromChannel, kickFromServer, ban, setDescription, setMutedByMe</td></tr>
+<tr><td><code>User</code></td><td>uniqueId, isOnline, clients, clientOn, nickname, isFriend, isBlocked, lastNicknameOn, databaseIdOn</td><td></td></tr>
 </table></div>
+<p>A <code>Client</code> is one connection: its <code>id()</code> changes every time somebody connects. To recognise a person later, keep the unique ID and use <code>teamSpeak().user(uniqueId)</code>. It works while they are offline, too, and knows whether they are your friend or blocked.</p>
 <p class="note">You only see people in channels you are subscribed to. Whether you may move or kick somebody is up to the server. <a href="#results">Did it work?</a> shows how to find out.</p>
 </section>
 

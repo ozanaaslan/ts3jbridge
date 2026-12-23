@@ -124,6 +124,56 @@ class ActionsTest {
     }
 
     @Test
+    void aPersonIsFoundByUniqueIdAlsoWhileOffline() {
+        TeamSpeak ts = new TeamSpeak() {
+            @Override
+            public void printToCurrentTab(String message) {}
+
+            @Override
+            public void printToTab(long connectionId, MessageTarget target, String message) {}
+
+            @Override
+            public long currentConnectionId() {
+                return 1;
+            }
+
+            @Override
+            public String clientLibVersion() {
+                return "";
+            }
+
+            @Override
+            public Ts3Functions sdk() {
+                return (Ts3Functions) Proxy.newProxyInstance(Ts3Functions.class.getClassLoader(), new Class<?>[] {Ts3Functions.class}, (p, m, a) -> switch (m.getName()) {
+                    case "getServerConnectionHandlerList" -> new long[] {1};
+                    case "getConnectionStatus" -> 4;
+                    case "getClientList" -> new int[] {3, 4, 5};
+                    case "getClientID" -> 7;
+                    case "getClientVariableAsString" -> {
+                        if ((int) a[1] == 3) {
+                            throw new TeamSpeakException(0x0200, "left", "left");
+                        }
+                        yield (int) a[1] == 5 ? "me=" : "other=";
+                    }
+                    default -> null;
+                });
+            }
+        };
+        assertEquals(5, ts.user("me=").clients().get(0).id());
+        assertTrue(ts.user("me=").isOnline());
+        assertEquals(ts.user("me="), ts.user(ts.servers().get(1).client(5)));
+        assertFalse(ts.user("gone=").isOnline());
+        assertTrue(ts.user("gone=").nickname().isEmpty());
+
+        List<String> name = watch(ts.user("gone=").lastNicknameOn(server));
+        last("requestClientNamefromUID");
+        bus.post(new dev.tsjava.api.event.sdk.ClientNamefromUIDEvent(1, "somebody else=", 8, "Wrong"));
+        assertTrue(name.isEmpty());
+        bus.post(new dev.tsjava.api.event.sdk.ClientNamefromUIDEvent(1, "gone=", 9, "Nova"));
+        assertEquals(List.of("done Nova"), name);
+    }
+
+    @Test
     void immediateResults() {
         assertEquals(List.of("done null"), watch(server.setNickname("same")));
         List<String> move = watch(server.client(9).moveTo(server.channel(2)));
