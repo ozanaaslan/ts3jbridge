@@ -81,7 +81,7 @@ public final class TsJavaRuntime {
         this.runtimeUi = ui.forOwner("tsjava", logger);
         this.hooks = new HookRegistry(teamSpeak, eventBus.view("tsjava", logger));
         teamSpeak.connect(eventBus.view("tsjava", logger), hooks::pluginId, logger);
-        this.audio = new dev.tsjava.runtime.audio.AudioRegistry(teamSpeak);
+        this.audio = new dev.tsjava.runtime.audio.AudioRegistry(teamSpeak, eventBus.view("tsjava", logger));
         this.widgets = new dev.tsjava.runtime.widget.WidgetRegistry(teamSpeak, eventBus.view("tsjava", logger),
                 configDir.resolve("widgets.properties"), logger);
         ui.showWidgets(widgets);

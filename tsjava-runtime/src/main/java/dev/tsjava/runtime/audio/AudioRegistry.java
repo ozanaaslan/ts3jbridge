@@ -58,11 +58,14 @@ public final class AudioRegistry {
     private static final Vector3 UP = new Vector3(0, 1, 0);
 
     private final TeamSpeak teamSpeak;
+    private final EventBus own;
     private final Map<String, OwnedAudio> owners = new ConcurrentHashMap<>();
     private final Map<Long, OpenMicrophone> microphones = new ConcurrentHashMap<>();
 
-    public AudioRegistry(TeamSpeak teamSpeak) {
+    /** @param own the runtime's view of the event bus, for what has to go on for a moment after a module stopped */
+    public AudioRegistry(TeamSpeak teamSpeak, EventBus own) {
         this.teamSpeak = teamSpeak;
+        this.own = own;
     }
 
     /** {@code events} is the module's own view of the event bus, so its handlers go away with the module. */
@@ -256,7 +259,8 @@ public final class AudioRegistry {
             // After the effects of all modules, which are meant for the voice.
             Subscription fill = events.subscribe(EditCapturedVoiceDataEvent.class, EventPriority.HIGHEST, false, s::fill);
             // Before all others: what nobody pressed push-to-talk for is not for the effects of modules either.
-            Subscription hide = events.subscribe(EditCapturedVoiceDataEvent.class, EventPriority.LOWEST, false, s::hide);
+            // Not the module's own handler: when the module stops, its handlers go before the microphone is closed.
+            Subscription hide = own.subscribe(EditCapturedVoiceDataEvent.class, EventPriority.LOWEST, false, s::hide);
             s.start(() -> {
                 fill.unsubscribe();
                 hide.unsubscribe();

@@ -42,7 +42,7 @@ class AudioRegistryTest {
     private final TeamSpeak ts = (TeamSpeak) Proxy.newProxyInstance(TeamSpeak.class.getClassLoader(), new Class<?>[] {TeamSpeak.class}, (p, m, a) -> sdk);
     private final Logger logger = RuntimeLog.inMemoryForTests().logger("t");
     private final EventBusImpl bus = new EventBusImpl();
-    private final AudioRegistry registry = new AudioRegistry(ts);
+    private final AudioRegistry registry = new AudioRegistry(ts, bus.view("tsjava", logger));
     private final Audio audio = registry.forOwner("mod", bus.view("mod", logger), logger);
     private final Server server = Servers.of(sdk).get(1);
 
@@ -125,6 +125,20 @@ class AudioRegistryTest {
         Thread.sleep(700);
         assertEquals(0, bus.handlerCount("mod"));
         assertEquals(1, pushToTalkReleased);
+    }
+
+    @Test
+    void theVoiceStaysOutWhenAModuleStopsWhileItsSoundHoldsTheMicrophoneOpen() throws Exception {
+        pushToTalkReleased = 1;
+        audio.speak(server, new AudioClip(new short[96_000]));
+        assertEquals(0, mic(5000, true).samples()[1]);
+        bus.removeOwner("mod"); // in the order of the module manager
+        assertEquals(0, mic(5000, true).samples()[1]);
+        registry.removeOwner("mod");
+        assertEquals(1, pushToTalkReleased);
+        assertEquals(0, mic(5000, true).samples()[1]); // recorded before TeamSpeak has closed it
+        Thread.sleep(700);
+        assertEquals(5000, mic(5000, true).samples()[1]); // the user presses the key
     }
 
     @Test

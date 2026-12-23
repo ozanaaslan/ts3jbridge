@@ -161,7 +161,7 @@ public final class Preview {
         EventBus events = bus.view("tsjava", logger);
         ui = QtUiProvider.create(logger, new SwingUiProvider("preview"), Preview.class.getClassLoader());
         HookRegistry hooks = new HookRegistry(world, events);
-        AudioRegistry audio = new AudioRegistry(world);
+        AudioRegistry audio = new AudioRegistry(world, events);
         WidgetRegistry widgets = new WidgetRegistry(world, events, config.resolve("widgets.properties"), logger);
         ClientEvents.install(world.servers(), events);
         world.onMoved((client, from, to) -> {
