@@ -43,6 +43,10 @@ jobs:
           architecture: ${{ matrix.java-arch }}
           cache: maven
 
+      - name: Install the X11 headers
+        if: matrix.platform == 'linux_amd64'
+        run: sudo apt-get update && sudo apt-get install -y libx11-dev
+
       - name: Build native plugin
         shell: bash
         run: |

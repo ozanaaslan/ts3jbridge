@@ -129,8 +129,8 @@ else()
 endif()
 
 # ---------------------------------------------------------------------------
-# Helper of the module Video (Windows only): lists windows, records the sound
-# of the computer. tsjava-video packs it into its jar.
+# Helper of the module Video: lists windows; on Windows it also records the
+# sound of the computer. tsjava-video packs it into its jar.
 # ---------------------------------------------------------------------------
 if(WIN32)
     add_executable(screenhelper native/tools/win/screenhelper.cpp)
@@ -139,5 +139,18 @@ if(WIN32)
     if(MINGW)
         target_link_options(screenhelper PRIVATE -static -s -mcrtdll=ucrt)
     endif()
+elseif(UNIX AND NOT APPLE)
+    find_package(X11)
+    if(X11_FOUND)
+        add_executable(screenhelper native/tools/linux/screenhelper.cpp)
+        target_compile_options(screenhelper PRIVATE -Wall -Wextra)
+        target_include_directories(screenhelper PRIVATE ${X11_INCLUDE_DIR})
+        target_link_libraries(screenhelper PRIVATE ${X11_X11_LIB} dl)
+        target_link_options(screenhelper PRIVATE -static-libstdc++ -static-libgcc -s)
+    else()
+        message(WARNING "X11 headers not found (libx11-dev): the module Video will not be able to share anything")
+    endif()
+endif()
+if(TARGET screenhelper)
     set_target_properties(screenhelper PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/out")
 endif()
