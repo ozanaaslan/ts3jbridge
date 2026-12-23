@@ -33,6 +33,7 @@
         <module>tsjava-subtitles</module>
         <module>tsjava-direct</module>
         <module>tsjava-files</module>
+        <module>tsjava-chat</module>
         <module>tsjava-whiteboard</module>
         <module>tsjava-video</module>
         <module>tsjava-effects</module>

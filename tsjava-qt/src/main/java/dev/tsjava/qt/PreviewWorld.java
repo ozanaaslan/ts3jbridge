@@ -5,6 +5,7 @@ import dev.tsjava.api.sdk.ChannelProperties;
 import dev.tsjava.api.sdk.ClientProperties;
 import dev.tsjava.api.sdk.ConnectStatus;
 import dev.tsjava.api.sdk.Ts3Functions;
+import dev.tsjava.api.sdk.VirtualServerProperties;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
@@ -140,7 +141,7 @@ final class PreviewWorld implements TeamSpeak {
                 case "getChannelClientList" -> people.entrySet().stream().filter(e -> e.getValue().channel == (Long) a[1])
                         .mapToInt(Map.Entry::getKey).toArray();
                 case "getChannelOfClient" -> people.containsKey((Integer) a[1]) ? people.get((Integer) a[1]).channel : 0L;
-                case "getServerVariableAsString" -> "Preview server";
+                case "getServerVariableAsString" -> (Integer) a[1] == VirtualServerProperties.UNIQUE_IDENTIFIER.value() ? "preview=" : "Preview server";
                 case "getChannelVariableAsString" -> (Integer) a[2] == ChannelProperties.NAME.value() ? channels.getOrDefault((Long) a[1], "") : "";
                 case "getChannelVariableAsUInt64" -> (Integer) a[2] == ChannelProperties.ORDER.value() ? (Long) a[1] - 1 : 0L;
                 case "getClientVariableAsString" -> person((Integer) a[1], (Integer) a[2]);

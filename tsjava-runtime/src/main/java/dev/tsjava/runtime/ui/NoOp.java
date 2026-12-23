@@ -20,6 +20,39 @@ public final class NoOp {
 
     private NoOp() {}
 
+    static final dev.tsjava.api.ui.ChatArea CHAT = new dev.tsjava.api.ui.ChatArea() {
+        @Override
+        public dev.tsjava.api.ui.WebPanel cover(java.nio.file.Path page) {
+            throw new UnsupportedOperationException("The browser of TeamSpeak is not available here");
+        }
+
+        @Override
+        public Subscription onTab(java.util.function.Consumer<Tab> handler) {
+            return () -> {};
+        }
+
+        @Override
+        public Subscription onSend(java.util.function.Predicate<String> handler) {
+            return () -> {};
+        }
+
+        @Override
+        public Subscription onFiles(java.util.function.Predicate<List<java.nio.file.Path>> handler) {
+            return () -> {};
+        }
+
+        @Override
+        public void insert(String text) {}
+
+        @Override
+        public void openPrivate(long server, int clientId, String uniqueId, String name, boolean front) {}
+
+        @Override
+        public dev.tsjava.api.ui.UiAction button(String text, String toolTip, Runnable onClick) {
+            return ACTION;
+        }
+    };
+
     /** No client objects: lookups find nothing, handles complete exceptionally. */
     public static final ClientObjects OBJECTS = new ClientObjects() {
         private <T> CompletableFuture<T> unavailable() {

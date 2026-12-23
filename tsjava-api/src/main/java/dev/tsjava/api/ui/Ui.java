@@ -71,6 +71,12 @@ public interface Ui {
      */
     WebPanel webDock(String title, DockArea area, java.nio.file.Path page);
 
+    /** The chat below the channels: its tabs and the field where the user writes. */
+    ChatArea chat();
+
+    /** Opens a web address in the user's browser. Only {@code http} and {@code https}. */
+    void browse(String address);
+
     /** A tool window owned by the TeamSpeak main window (stays above it, closes with it). */
     Panel window(String title, int width, int height, Supplier<? extends JComponent> content);
 

@@ -22,9 +22,12 @@ import dev.tsjava.runtime.ui.UiProvider;
 import dev.tsjava.runtime.widget.WidgetRegistry;
 import io.qt.core.QCoreApplication;
 import io.qt.core.Qt;
+import io.qt.core.QObject;
+import io.qt.core.QEvent;
+import io.qt.gui.QKeyEvent;
+import io.qt.widgets.QTextEdit;
 import io.qt.widgets.QApplication;
 import io.qt.widgets.QLabel;
-import io.qt.widgets.QLineEdit;
 import io.qt.widgets.QListWidget;
 import io.qt.widgets.QMainWindow;
 import io.qt.widgets.QSplitter;
@@ -238,6 +241,7 @@ public final class Preview {
         toolBar.addAction("Mute Speakers");
         toolBar.widgetForAction(toolBar.actions().get(2)).setObjectName("SpeakerMuteButton");
         QSplitter view = new QSplitter(Qt.Orientation.Horizontal);
+        view.setProperty("scHandlerID", PreviewWorld.SERVER);
         tree = new QListWidget();
         tree.setObjectName("ServerTreeView");
         QWidget area = new QWidget();
@@ -257,17 +261,33 @@ public final class Preview {
         QWidget chat = new QWidget();
         QVBoxLayout chatLayout = new QVBoxLayout(chat);
         chatLayout.setContentsMargins(0, 0, 0, 0);
-        chatView = new QTextBrowser();
-        QLineEdit line = new QLineEdit();
+        QTabWidget chats = new QTabWidget();
+        chats.setObjectName("ChatTabWidget");
+        chats.setTabPosition(QTabWidget.TabPosition.South);
+        chats.addTab(chatTab(3, 0, ""), "Preview server");
+        chatView = chatTab(2, 1, "");
+        chats.addTab(chatView, "Lobby");
+        chats.addTab(chatTab(1, 3, "preview-3="), "Ben");
+        chats.setCurrentIndex(1);
+        QTextEdit line = new QTextEdit();
+        line.setObjectName("ChatLineEdit");
         line.setPlaceholderText("Try a chat command, e.g. !dice");
-        line.returnPressed.connect(Slots.run(() -> {
-            String text = line.text();
-            line.clear();
-            if (!text.isBlank()) {
-                say(text);
+        line.setFixedHeight(28);
+        line.installEventFilter(new QObject(line) {
+            @Override
+            public boolean eventFilter(QObject watched, QEvent event) {
+                if (event instanceof QKeyEvent key && event.type() == QEvent.Type.KeyPress && key.key() == Qt.Key.Key_Return.value()) {
+                    String text = line.toPlainText();
+                    line.clear();
+                    if (!text.isBlank()) {
+                        say(text);
+                    }
+                    return true;
+                }
+                return false;
             }
-        }));
-        chatLayout.addWidget(chatView);
+        });
+        chatLayout.addWidget(chats);
         chatLayout.addWidget(line);
         QSplitter main = new QSplitter(Qt.Orientation.Vertical);
         main.addWidget(tabs);
@@ -278,6 +298,15 @@ public final class Preview {
         window.resize(760, 640);
         showTree();
         window.show();
+    }
+
+    private static QTextBrowser chatTab(int mode, int target, String person) {
+        QTextBrowser t = new QTextBrowser();
+        t.setProperty("scHandlerID", PreviewWorld.SERVER);
+        t.setProperty("mode", mode);
+        t.setProperty("targetID", target);
+        t.setProperty("uniqueID", person);
+        return t;
     }
 
     private void say(String text) {

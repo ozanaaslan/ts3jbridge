@@ -59,6 +59,11 @@ final class Sections {
         return out;
     }
 
+    /** The connection ID of a server view, 0 if unknown. */
+    static long connection(QWidget serverView) {
+        return serverView.property("scHandlerID") instanceof Number n ? n.longValue() : 0;
+    }
+
     static QTabWidget serverViewManager(QMainWindow main) {
         for (QTabWidget tw : main.findChildren(QTabWidget.class)) {
             if ("ServerViewManager".equals(tw.metaObject().className()) || "ServerViewManager".equals(tw.objectName())) {

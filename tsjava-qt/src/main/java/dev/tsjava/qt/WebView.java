@@ -1,8 +1,12 @@
 package dev.tsjava.qt;
 
 import dev.tsjava.api.log.Logger;
+import io.qt.core.QMimeData;
 import io.qt.core.QSize;
 import io.qt.core.QUrl;
+import io.qt.gui.QDragEnterEvent;
+import io.qt.gui.QDragMoveEvent;
+import io.qt.gui.QDropEvent;
 import io.qt.webengine.core.QWebEngineUrlRequestInfo;
 import io.qt.webengine.core.QWebEngineUrlRequestInterceptor;
 import io.qt.webengine.widgets.QWebEngineDownloadItem;
@@ -16,6 +20,7 @@ import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.Queue;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 /** The client's browser with one local page that cannot leave its files. Only on the UI thread. */
 final class WebView extends QWebEngineView {
@@ -73,6 +78,7 @@ final class WebView extends QWebEngineView {
     private final Queue<String> waiting = new ArrayDeque<>();
     private boolean ready;
     private int crashes;
+    private Predicate<QMimeData> files;
 
     WebView(QWidget parent, Path file, Consumer<String> messages, Logger logger) {
         super(parent);
@@ -119,6 +125,38 @@ final class WebView extends QWebEngineView {
     @Override
     public QSize sizeHint() {
         return new QSize(560, 480);
+    }
+
+    /** Files dropped here go to the handler and not to the page. */
+    void takeFiles(Predicate<QMimeData> handler) {
+        files = handler;
+    }
+
+    @Override
+    protected void dragEnterEvent(QDragEnterEvent e) {
+        if (files == null) {
+            super.dragEnterEvent(e);
+        } else if (e.mimeData().hasUrls()) {
+            e.acceptProposedAction();
+        }
+    }
+
+    @Override
+    protected void dragMoveEvent(QDragMoveEvent e) {
+        if (files == null) {
+            super.dragMoveEvent(e);
+        } else if (e.mimeData().hasUrls()) {
+            e.acceptProposedAction();
+        }
+    }
+
+    @Override
+    protected void dropEvent(QDropEvent e) {
+        if (files == null) {
+            super.dropEvent(e);
+        } else if (files.test(e.mimeData())) {
+            e.acceptProposedAction();
+        }
     }
 
     void post(String text) {

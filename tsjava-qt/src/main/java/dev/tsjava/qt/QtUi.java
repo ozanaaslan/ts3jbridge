@@ -1,5 +1,6 @@
 package dev.tsjava.qt;
 
+import dev.tsjava.runtime.ui.SwingUiProvider;
 import dev.tsjava.api.event.Subscription;
 import dev.tsjava.api.ui.ClientAction;
 import dev.tsjava.api.ui.DockArea;
@@ -208,6 +209,21 @@ final class QtUi implements Ui {
             case TOP -> Qt.DockWidgetArea.TopDockWidgetArea;
             case BOTTOM -> Qt.DockWidgetArea.BottomDockWidgetArea;
         };
+    }
+
+    @Override
+    public dev.tsjava.api.ui.ChatArea chat() {
+        return new ChatCover(provider, owner);
+    }
+
+    @Override
+    public void browse(String address) {
+        String url = SwingUiProvider.webAddress(address);
+        op(main -> {
+            if (!io.qt.gui.QDesktopServices.openUrl(new io.qt.core.QUrl(url))) { // in a Flatpak through its portal
+                owner.logger.warn("No browser could be opened");
+            }
+        });
     }
 
     @Override

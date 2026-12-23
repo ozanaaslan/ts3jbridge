@@ -84,6 +84,14 @@ public final class SwingUiProvider implements UiProvider {
         }
     }
 
+    /** The address, if it is one of the web. */
+    public static String webAddress(String address) {
+        if (!address.matches("(?i)https?://[^\\s\\p{Cntrl}]+")) {
+            throw new IllegalArgumentException("not a web address");
+        }
+        return address;
+    }
+
     private final class SwingUi implements Ui {
         private final String owner;
         private final Logger logger;
@@ -137,6 +145,22 @@ public final class SwingUiProvider implements UiProvider {
         @Override
         public Panel dock(String title, DockArea area, Supplier<? extends JComponent> content) {
             return frame(owner, title, 360, 480, content);
+        }
+
+        @Override
+        public dev.tsjava.api.ui.ChatArea chat() {
+            warnOnce(owner, logger, "The chat");
+            return NoOp.CHAT;
+        }
+
+        @Override
+        public void browse(String address) {
+            String url = webAddress(address);
+            try {
+                java.awt.Desktop.getDesktop().browse(java.net.URI.create(url));
+            } catch (java.io.IOException | RuntimeException e) {
+                logger.warn("No browser could be opened: {}", e.toString());
+            }
         }
 
         @Override
