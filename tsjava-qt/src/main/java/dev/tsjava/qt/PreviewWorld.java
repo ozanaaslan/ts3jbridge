@@ -12,13 +12,14 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 /** An invented server with a few people, for {@link Preview}. SDK functions it does not know do nothing. */
 final class PreviewWorld implements TeamSpeak {
 
     static final long SERVER = 1;
-    static final int ME = 1;
+    static final int ME = Integer.getInteger("preview.me", 1); // two previews with -Dpreview.link=<port> are two people of one server
 
     private static final class Person {
         private String name;
@@ -40,16 +41,23 @@ final class PreviewWorld implements TeamSpeak {
             new Class<?>[] {Ts3Functions.class}, (proxy, method, args) -> call(method, args));
     private final Consumer<String> chat;
     private Moved moved = (client, from, to) -> { };
+    private BiConsumer<String, String> sent = (kind, text) -> { };
 
     PreviewWorld(Consumer<String> chat) {
         this.chat = chat;
         channels.put(1L, "Lobby");
         channels.put(2L, "Games");
         channels.put(3L, "Music");
-        people.put(ME, new Person("You", 1));
+        people.put(1, new Person("Alex", 1));
         people.put(2, new Person("Anna", 1));
         people.put(3, new Person("Ben", 1));
         people.put(4, new Person("Chris", 2));
+        people.get(ME).name = "You";
+    }
+
+    /** What goes to the other preview: "command", "private" or "channel", and the text. */
+    void onSend(BiConsumer<String, String> listener) {
+        sent = listener;
     }
 
     void onMoved(Moved listener) {
@@ -108,11 +116,17 @@ final class PreviewWorld implements TeamSpeak {
                 move((Integer) a[1], (Long) a[2]);
                 return null;
             }
+            case "sendPluginCommand" -> {
+                sent.accept("command", (String) a[2]);
+                return null;
+            }
             case "requestSendChannelTextMsg", "requestSendServerTextMsg" -> {
+                sent.accept("channel", (String) a[1]);
                 chat.accept("[b]You:[/b] " + a[1]);
                 return null;
             }
             case "requestSendPrivateTextMsg" -> {
+                sent.accept("private", (String) a[1]);
                 chat.accept("[b]You to " + name((Integer) a[2]) + ":[/b] " + a[1]);
                 return null;
             }

@@ -372,3 +372,9 @@ An optional comment at the top describes it: `// @name`, `@version`, `@author`, 
 ## In TeamSpeak
 
 `/tsjava help`, `/tsjava list`, `/tsjava info <module>`, `/tsjava reload`, `/tsjava survey`, `/tsjava diag`.
+
+## Two people in the preview
+
+Start `dev.tsjava.qt.Preview` twice, with `-Dpreview.link=47811 -Dpreview.me=1 -Dpreview.other=3` and
+`-Dpreview.link=47811 -Dpreview.me=3 -Dpreview.other=1`, each with its own `-Djava.io.tmpdir`. They are then two people on
+one server, whose modules can talk to each other.

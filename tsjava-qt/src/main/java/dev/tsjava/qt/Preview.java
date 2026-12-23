@@ -3,6 +3,7 @@ package dev.tsjava.qt;
 import dev.tsjava.api.audio.Audio;
 import dev.tsjava.api.event.EventBus;
 import dev.tsjava.api.event.sdk.ClientMoveEvent;
+import dev.tsjava.api.event.sdk.PluginCommandEvent;
 import dev.tsjava.api.event.sdk.TextMessageEvent;
 import dev.tsjava.api.hook.Hooks;
 import dev.tsjava.api.log.Logger;
@@ -173,6 +174,7 @@ public final class Preview {
                     from == 0 ? Visibility.ENTER_VISIBILITY.value() : to == 0 ? Visibility.LEAVE_VISIBILITY.value() : Visibility.RETAIN_VISIBILITY.value(), ""));
         });
         ui.showWidgets(widgets);
+        link();
         modules = new ModuleManager(moduleDir, config, log, bus, world, new ModuleManager.UiHooks() {
             @Override
             public Ui forModule(String id, Logger l) {
@@ -224,6 +226,62 @@ public final class Preview {
         modules.disableAll();
     }
 
+    /** Two previews on this computer meet on a server: the first one that starts waits for the other. */
+    private void link() throws java.io.IOException {
+        int port = Integer.getInteger("preview.link", 0);
+        if (port == 0) {
+            return;
+        }
+        java.net.Socket line;
+        try {
+            line = new java.net.Socket(java.net.InetAddress.getLoopbackAddress(), port);
+        } catch (java.net.ConnectException first) {
+            try (java.net.ServerSocket door = new java.net.ServerSocket(port, 1, java.net.InetAddress.getLoopbackAddress())) {
+                line = door.accept();
+            }
+        }
+        java.io.DataOutputStream out = new java.io.DataOutputStream(line.getOutputStream());
+        java.io.DataInputStream in = new java.io.DataInputStream(line.getInputStream());
+        world.onSend((kind, text) -> {
+            synchronized (out) {
+                try {
+                    out.writeInt(PreviewWorld.ME);
+                    out.writeUTF(kind);
+                    out.writeUTF(text);
+                } catch (java.io.IOException e) {
+                    // the other one was closed
+                }
+            }
+            if (!kind.equals("command")) {
+                message(kind, PreviewWorld.ME, text);
+            }
+        });
+        Thread t = new Thread(() -> {
+            try {
+                while (true) {
+                    int from = in.readInt();
+                    String kind = in.readUTF();
+                    String text = in.readUTF();
+                    if (kind.equals("command")) {
+                        bus.post(new PluginCommandEvent(PreviewWorld.SERVER, "tsjava", text, from, world.name(from), "preview-" + from + "="));
+                    } else {
+                        message(kind, from, text);
+                    }
+                }
+            } catch (java.io.IOException e) {
+                chat("[i]The other preview was closed[/i]");
+            }
+        }, "preview-link");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    private void message(String kind, int from, String text) {
+        boolean direct = kind.equals("private");
+        bus.post(new TextMessageEvent(PreviewWorld.SERVER, (direct ? TextMessageTargetMode.CLIENT : TextMessageTargetMode.CHANNEL).value(),
+                direct && from == PreviewWorld.ME ? Integer.getInteger("preview.other", 3) : PreviewWorld.ME, from, world.name(from), "preview-" + from + "=", text, 0));
+    }
+
     private void buildWindow(boolean hidden) {
         window = new QMainWindow();
         window.setWindowTitle("TSJava preview");
@@ -267,7 +325,8 @@ public final class Preview {
         chats.addTab(chatTab(3, 0, ""), "Preview server");
         chatView = chatTab(2, 1, "");
         chats.addTab(chatView, "Lobby");
-        chats.addTab(chatTab(1, 3, "preview-3="), "Ben");
+        int other = Integer.getInteger("preview.other", 3);
+        chats.addTab(chatTab(1, other, "preview-" + other + "="), world.name(other));
         chats.setCurrentIndex(1);
         QTextEdit line = new QTextEdit();
         line.setObjectName("ChatLineEdit");
@@ -312,7 +371,7 @@ public final class Preview {
     private void say(String text) {
         chat("[b]You:[/b] " + text);
         bus.post(new TextMessageEvent(PreviewWorld.SERVER, TextMessageTargetMode.CHANNEL.value(), 0, PreviewWorld.ME,
-                world.name(PreviewWorld.ME), "preview-1=", text, 0));
+                world.name(PreviewWorld.ME), "preview-" + PreviewWorld.ME + "=", text, 0));
     }
 
     private void showTree() {
