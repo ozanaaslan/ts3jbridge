@@ -15,6 +15,7 @@ How TSJava is built, and the API in short. The full guide is [docs/index.html](d
 | `tsjava-runtime/` | Bootstrap, module manager, event bus, `/tsjava` commands |
 | `tsjava-js/` | Runs `.js` modules with Mozilla Rhino (MPL 2.0); `examples/js/` has an example |
 | `tsjava-example-module/` | Hello-world module, also a template |
+| `tsjava-noise-cancelling/` | Module that removes noise from the microphone: Java versions of RNNoise 0.2 (BSD) and DeepFilterNet 3 (MIT; weights made with `tools/ExportDeepFilterNet.java`), licences in its jar, behind the module API. Not part of the package; install `target/noise-cancelling.jar` |
 | `tsjava-dist/`, `packaging/` | Builds the `.ts3_plugin` installer with a trimmed Java 25 (LTS) runtime |
 | `ts3client-pluginsdk-26/` | TeamSpeak's plugin SDK. Not part of this repository: CMake downloads it from [TeamSpeak](https://github.com/teamspeak/ts3client-pluginsdk) |
 

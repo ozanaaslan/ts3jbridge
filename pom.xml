@@ -26,6 +26,7 @@
         <module>tsjava-qt</module>
         <module>tsjava-js</module>
         <module>tsjava-example-module</module>
+        <module>tsjava-noise-cancelling</module>
     </modules>
 
     <properties>
