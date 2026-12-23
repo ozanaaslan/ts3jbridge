@@ -31,6 +31,7 @@
         <module>tsjava-soundboard</module>
         <module>tsjava-recorder</module>
         <module>tsjava-subtitles</module>
+        <module>tsjava-direct</module>
         <module>tsjava-effects</module>
         <module>tsjava-voice-changer</module>
     </modules>
