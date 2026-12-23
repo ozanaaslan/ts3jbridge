@@ -131,6 +131,12 @@ public final class SwingUiProvider implements UiProvider {
         }
 
         @Override
+        public dev.tsjava.api.ui.Badge badge(dev.tsjava.api.client.Client client) {
+            warnOnce(owner, logger, "Symbols next to clients");
+            return NoOp.BADGE;
+        }
+
+        @Override
         public MenuRef microphoneMenu() {
             warnOnce(owner, logger, "The microphone menu");
             return NoOp.MENU;

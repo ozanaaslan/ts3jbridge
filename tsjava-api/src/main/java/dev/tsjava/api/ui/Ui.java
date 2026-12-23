@@ -58,6 +58,9 @@ public interface Ui {
      */
     Bubble bubble(Client client);
 
+    /** A small symbol right behind this person's name in the channel tree. Hidden while they cannot be seen there. */
+    Badge badge(Client client);
+
     /** Adds a dockable panel with Swing content to the main window. The user can move, float and close it. */
     Panel dock(String title, DockArea area, Supplier<? extends JComponent> content);
 

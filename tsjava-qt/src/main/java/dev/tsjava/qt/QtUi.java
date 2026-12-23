@@ -139,6 +139,53 @@ final class QtUi implements Ui {
         return new QtBubble(client);
     }
 
+    @Override
+    public dev.tsjava.api.ui.Badge badge(dev.tsjava.api.client.Client client) {
+        return new QtBadge(client);
+    }
+
+    private final class QtBadge implements dev.tsjava.api.ui.Badge, Element {
+        private final dev.tsjava.api.client.Client client;
+        private Bubbles.Entry entry; // UI thread
+        private boolean removed; // UI thread
+
+        QtBadge(dev.tsjava.api.client.Client client) {
+            this.client = client;
+        }
+
+        @Override
+        public dev.tsjava.api.ui.Badge show(java.awt.image.BufferedImage picture) {
+            op(main -> {
+                if (removed || entry == null && picture == null) {
+                    return;
+                }
+                if (entry == null) {
+                    entry = provider.bubbles(main).addBadge(client);
+                    add(this);
+                }
+                entry.setPicture(picture);
+            });
+            return this;
+        }
+
+        @Override
+        public void remove() {
+            op(main -> {
+                forget(this);
+                dispose(false);
+            });
+        }
+
+        @Override
+        public void dispose(boolean shuttingDown) {
+            removed = true;
+            if (entry != null) {
+                entry.remove();
+                entry = null;
+            }
+        }
+    }
+
     private final class QtBubble implements dev.tsjava.api.ui.Bubble, Element {
         private final dev.tsjava.api.client.Client client;
         private Bubbles.Entry entry; // UI thread

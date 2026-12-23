@@ -173,6 +173,16 @@ public final class NoOp {
         public void onAboutToShow(Runnable action) {}
     };
 
+    public static final dev.tsjava.api.ui.Badge BADGE = new dev.tsjava.api.ui.Badge() {
+        @Override
+        public dev.tsjava.api.ui.Badge show(java.awt.image.BufferedImage picture) {
+            return this;
+        }
+
+        @Override
+        public void remove() {}
+    };
+
     public static final Bubble BUBBLE = new Bubble() {
         @Override
         public Bubble setText(String text) {

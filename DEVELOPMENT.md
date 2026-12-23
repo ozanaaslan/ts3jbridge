@@ -201,6 +201,7 @@ ui().menu("Tools").addAction("Say hello", () -> show("Hello"));
 ui().addToolBarButton("Java", "Show my panel", this::togglePanel);
 ui().microphoneMenu().addCheck("Noise cancelling", true, on -> { });   // arrow at the "mute microphone" button
 ui().speakerMenu().addCheck("Subtitles", true, on -> { });         // below TeamSpeak's entries at the speaker button
+ui().badge(client).show(picture);                                    // a small symbol right behind the name
 ui().bubble(client).setText("hello");                                // floats next to somebody in the channel tree; remove() takes it away
 ui().embed(Section.CHAT_TABS, Placement.TAB, MyPanel::new).setTitle("Java");
 Panel dock = ui().dock("My panel", DockArea.RIGHT, MyPanel::new);

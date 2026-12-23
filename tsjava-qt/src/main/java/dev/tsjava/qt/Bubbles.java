@@ -10,16 +10,21 @@ import io.qt.core.QPoint;
 import io.qt.core.QRect;
 import io.qt.core.Qt;
 import io.qt.gui.QFontMetrics;
+import io.qt.gui.QImage;
 import io.qt.gui.QPalette;
+import io.qt.gui.QPixmap;
 import io.qt.widgets.QAbstractItemView;
 import io.qt.widgets.QFrame;
 import io.qt.widgets.QLabel;
 import io.qt.widgets.QMainWindow;
 import io.qt.widgets.QToolTip;
 import io.qt.widgets.QWidget;
+import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Small texts next to people in the channel tree. They are windows of their own above the TeamSpeak
@@ -58,7 +63,14 @@ final class Bubbles {
     }
 
     Entry add(Client client) {
-        Entry e = new Entry(client);
+        Entry e = new Entry(client, false);
+        entries.add(e);
+        return e;
+    }
+
+    /** A picture right behind the name; texts come behind it. */
+    Entry addBadge(Client client) {
+        Entry e = new Entry(client, true);
         entries.add(e);
         return e;
     }
@@ -77,7 +89,27 @@ final class Bubbles {
         QAbstractItemView tree = main.isVisible() && !main.isMinimized() ? tree() : null;
         List<Entry> shown = new ArrayList<>();
         List<Entry> unseen = new ArrayList<>();
+        Map<Integer, Integer> behind = new HashMap<>(); // where the badges of a row end
         for (Entry e : entries) {
+            if (e.badge) {
+                QRect at = tree == null || e.picture == null ? null : e.find(tree);
+                if (at == null) {
+                    e.label.hide();
+                    continue;
+                }
+                int left = Math.max(Math.min(at.right(), tree.viewport().width()) + 4, behind.getOrDefault(at.top(), 0));
+                e.showPicture(at.height());
+                e.label.move(tree.viewport().mapToGlobal(new QPoint(left, at.top() + 1)));
+                behind.put(at.top(), left + e.label.width() + 3);
+                if (!e.label.isVisible()) {
+                    e.label.show();
+                }
+            }
+        }
+        for (Entry e : entries) {
+            if (e.badge) {
+                continue;
+            }
             QRect at = tree == null || e.text.isEmpty() ? null : e.find(tree);
             if (tree == null || e.text.isEmpty() || e.name.isEmpty()) {
                 e.label.hide();
@@ -85,7 +117,7 @@ final class Bubbles {
                 unseen.add(e);
             } else {
                 e.show(e.text);
-                e.label.move(tree.viewport().mapToGlobal(new QPoint(Math.min(at.right(), tree.viewport().width()) + 8, at.top())));
+                e.label.move(tree.viewport().mapToGlobal(new QPoint(Math.max(Math.min(at.right(), tree.viewport().width()) + 8, behind.getOrDefault(at.top(), 0)), at.top())));
                 shown.add(e);
             }
         }
@@ -123,19 +155,27 @@ final class Bubbles {
     final class Entry {
         private final Client client;
         private final QLabel label;
+        private final boolean badge;
+        private BufferedImage picture;
+        private int drawn; // how high
         private String text = "";
         private String name = "";
         private long nameRead;
         private List<Integer> path = List.of(); // where the row was last time
         private long searched;
 
-        Entry(Client client) {
+        Entry(Client client, boolean badge) {
             this.client = client;
+            this.badge = badge;
             label = new QLabel(main);
             label.setObjectName("TsjavaBubble");
             label.setWindowFlags(Qt.WindowType.Tool, Qt.WindowType.FramelessWindowHint, Qt.WindowType.WindowTransparentForInput,
                     Qt.WindowType.WindowDoesNotAcceptFocus);
             label.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, true);
+            if (badge) {
+                label.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, true);
+                return;
+            }
             label.setTextFormat(Qt.TextFormat.PlainText);
             label.setFrameShape(QFrame.Shape.Box);
             label.setMargin(2);
@@ -145,11 +185,45 @@ final class Bubbles {
             label.setForegroundRole(QPalette.ColorRole.ToolTipText);
         }
 
+        void setPicture(BufferedImage value) {
+            picture = value;
+            drawn = 0;
+            begin();
+        }
+
+        private void showPicture(int row) {
+            if (drawn == row) {
+                return;
+            }
+            drawn = row;
+            double ratio = label.devicePixelRatioF();
+            QPixmap p = pixmap(picture).scaledToHeight((int) Math.round((row - 2) * ratio), Qt.TransformationMode.SmoothTransformation);
+            p.setDevicePixelRatio(ratio);
+            label.setPixmap(p);
+            label.setFixedSize((int) Math.ceil(p.width() / ratio), row - 2);
+        }
+
+        private static QPixmap pixmap(BufferedImage picture) {
+            int w = picture.getWidth();
+            int h = picture.getHeight();
+            QImage image = new QImage(w, h, QImage.Format.Format_ARGB32);
+            for (int y = 0; y < h; y++) {
+                for (int x = 0; x < w; x++) {
+                    image.setPixel(x, y, picture.getRGB(x, y));
+                }
+            }
+            return QPixmap.fromImage(image);
+        }
+
         void setText(String value) {
             if (value.equals(text)) {
                 return;
             }
             text = value;
+            begin();
+        }
+
+        private void begin() {
             if (!ticking) {
                 ticking = true;
                 tick();
