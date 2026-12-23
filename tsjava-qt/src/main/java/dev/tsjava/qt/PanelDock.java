@@ -11,7 +11,7 @@ import io.qt.widgets.QWidget;
 final class PanelDock extends QDockWidget {
 
     private final Runnable onUserClose;
-    private boolean hidingOurselves;
+    private boolean hiddenByUs;
 
     PanelDock(String title, QWidget parent, Runnable onUserClose) {
         super(title, parent);
@@ -21,18 +21,21 @@ final class PanelDock extends QDockWidget {
     }
 
     private void onVisibilityChanged(Boolean visible) {
-        if (!visible && isHidden() && !hidingOurselves) {
-            onUserClose.run();
+        if (visible) {
+            hiddenByUs = false;
+        } else if (isHidden() && !hiddenByUs) {
+            // Dragging it out of the window also hides it, for a moment. Removing it then crashes the client.
+            QtThread.post(this, () -> {
+                if (isHidden() && !hiddenByUs) {
+                    onUserClose.run();
+                }
+            });
         }
     }
 
     /** Shows or hides without reporting it as the user closing the dock. */
     void setVisibleQuietly(boolean visible) {
-        hidingOurselves = true;
-        try {
-            setVisible(visible);
-        } finally {
-            hidingOurselves = false;
-        }
+        hiddenByUs = !visible;
+        setVisible(visible);
     }
 }

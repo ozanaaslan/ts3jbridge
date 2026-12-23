@@ -444,4 +444,25 @@ class ClientObjectsTest {
         Files.deleteIfExists(file);
         assertTrue(LOG.isEmpty(), LOG.toString());
     }
+
+    @Test
+    void draggingAPanelOutIsNotClosingIt() throws Exception {
+        int[] closed = new int[1];
+        PanelDock dock = new PanelDock("Panel", window, () -> closed[0]++);
+        dock.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen);
+        window.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, dock);
+        dock.show();
+        dock.setFloating(true); // Qt hides it for a moment, as at the start of a drag
+        boolean[] later = new boolean[1];
+        QtThread.post(null, () -> later[0] = true);
+        pump(() -> later[0]);
+        assertEquals(0, closed[0]);
+        dock.setVisibleQuietly(false);
+        dock.show();
+        dock.close();
+        pump(() -> closed[0] > 0);
+        assertEquals(1, closed[0]);
+        window.removeDockWidget(dock);
+        dock.dispose();
+    }
 }
