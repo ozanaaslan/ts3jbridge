@@ -16,7 +16,7 @@ How TSJava is built, and the API in short. The full guide is [docs/index.html](d
 | `tsjava-js/` | Runs `.js` modules with Mozilla Rhino (MPL 2.0); `examples/js/` has an example |
 | `tsjava-example-module/` | Hello-world module, also a template |
 | `tsjava-noise-cancelling/` | Module that removes noise from the microphone: Java versions of RNNoise 0.2 (BSD) and DeepFilterNet 3 (MIT; weights made with `tools/ExportDeepFilterNet.java`), licences in its jar, behind the module API. Not part of the package; install `target/noise-cancelling.jar` |
-| `tsjava-spotify/` | Module "Listen Together": people in a channel hear the same song in their own Spotify. Reads and operates the Spotify app through `spotify.ps1` (Windows media controls and accessibility interface, no Spotify API), the modules talk through `peers()`. Windows only. Not part of the package; install `target/spotify.jar` |
+| `tsjava-spotify/` | Module "Listen Together": people in a channel hear the same song in their own Spotify. Reads and operates the Spotify app through `spotify.ps1` (Windows media controls and accessibility interface) or `native/tools/linux/spotifyhelper.cpp` (Linux, D-Bus interface for media players), no Spotify API; the modules talk through `peers()`. Spotify tells the address of the album on Windows and that of the song on Linux, so people with Windows cannot follow somebody with Linux. Not part of the package; install `target/spotify.jar` |
 | `tsjava-soundboard/` | Module "Soundboard": buttons that play MP3 and WAV files into the microphone, with a hotkey for each; takes over the sounds of RP Soundboard. Contains the MP3 decoder of JLayer (LGPL). Not part of the package; install `target/soundboard.jar` |
 | `tsjava-recorder/` | Module "Recorder": saves the last seconds of a conversation as a clip, and records a channel with one WAV file for each person, and writes a transcript afterwards with the speech recognition of the module Subtitles, if that is there. Adds [RECORDING] to the user's name meanwhile and records nothing before others can see it; only people who agreed (`!yes` in the chat, or ticked) are recorded. Not part of the package; install `target/recorder.jar` |
 | `tsjava-direct/` | Module "Direct connections": connects people of a channel directly with iroh, for other modules (`DirectModule.circle`). Asks before every new person, because a direct connection shows the IP address; the first contact goes through TeamSpeak without an address in it. |
@@ -59,6 +59,13 @@ Options for `mvn package -Pdist`:
 
 * `-Dts3.plugins.dir=<TS3 plugins folder>`: also copies the plugin there (TeamSpeak must be closed).
 * `-Dskip.jre=true`: no bundled runtime (then `JAVA_HOME` or `java.home` in `jvm.options` is used).
+
+**With one click (CLion on Windows):** the run configurations in `.run/` build something and copy it into TeamSpeak:
+"Install everything", "Install plugin", "Install all modules", and one for each module under "TSJava single modules".
+Those under "TSJava build only" copy nothing; "Build and test everything" also runs all tests. TeamSpeak must be
+closed, otherwise they stop and say so. Settings, other modules and `jvm.options` are never overwritten. All of
+them use `tools/dev.ps1`, which also works in a terminal, for example `tools\dev.ps1 modules video,direct`. A new
+module needs a copy of one of the files in `.run/` with its name.
 
 Check the build without TeamSpeak:
 
