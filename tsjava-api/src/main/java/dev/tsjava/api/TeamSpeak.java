@@ -32,6 +32,11 @@ public interface TeamSpeak {
         return dev.tsjava.api.client.Servers.of(sdk());
     }
 
+    /** Friends and blocked people. */
+    default dev.tsjava.api.client.Contacts contacts() {
+        return uniqueId -> dev.tsjava.api.client.Contacts.Relation.NONE;
+    }
+
     /** Where {@link #printToTab} writes to. */
     enum MessageTarget {
         SERVER,

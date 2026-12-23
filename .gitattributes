@@ -6,3 +6,4 @@
 *.dll binary
 *.so binary
 *.dylib binary
+*.db binary
