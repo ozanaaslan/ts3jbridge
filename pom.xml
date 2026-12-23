@@ -30,6 +30,7 @@
         <module>tsjava-spotify</module>
         <module>tsjava-soundboard</module>
         <module>tsjava-effects</module>
+        <module>tsjava-voice-changer</module>
     </modules>
 
     <properties>
