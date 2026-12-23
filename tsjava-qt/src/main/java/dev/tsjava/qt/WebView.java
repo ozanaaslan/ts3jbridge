@@ -32,6 +32,39 @@ final class WebView extends QWebEngineView {
               };
             })();
             """;
+    /** The browser of TeamSpeak for Linux crashes at every postMessage, and React works with it. */
+    private static final String LINUX = """
+            (function () {
+              function later(target, data, more) {
+                setTimeout(function () {
+                  var e = new MessageEvent("message", Object.assign({ data: data }, more));
+                  target.dispatchEvent(e);
+                }, 0);
+              }
+              class Port extends EventTarget {
+                constructor() { super(); this.other = null; this.handler = null; this.closed = false; }
+                get onmessage() { return this.handler; }
+                set onmessage(f) {
+                  if (this.handler) this.removeEventListener("message", this.handler);
+                  this.handler = typeof f === "function" ? f : null;
+                  if (this.handler) this.addEventListener("message", this.handler);
+                }
+                postMessage(data) { if (!this.closed && !this.other.closed) later(this.other, data); }
+                start() { }
+                close() { this.closed = true; }
+              }
+              window.MessagePort = Port;
+              window.MessageChannel = class MessageChannel {
+                constructor() {
+                  this.port1 = new Port();
+                  this.port2 = new Port();
+                  this.port1.other = this.port2;
+                  this.port2.other = this.port1;
+                }
+              };
+              window.postMessage = function (data) { later(window, data, { origin: location.origin, source: window }); };
+            })();
+            """;
 
     private final Logger logger;
     private final QWebEngineProfile profile;
@@ -53,9 +86,9 @@ final class WebView extends QWebEngineView {
         QWebEngineScript bridge = new QWebEngineScript();
         bridge.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentCreation);
         bridge.setWorldId(QWebEngineScript.ScriptWorldId.MainWorld.value());
-        bridge.setSourceCode(BRIDGE);
-        profile.scripts().insert(bridge);
+        bridge.setSourceCode(System.getProperty("os.name").startsWith("Linux") ? LINUX + BRIDGE : BRIDGE);
         page = new Page(profile, messages);
+        page.scripts().insert(bridge); // not in the profile: from there it is missing after a crash
         page.settings().setAttribute(QWebEngineSettings.WebAttribute.LocalContentCanAccessRemoteUrls, false);
         page.settings().setAttribute(QWebEngineSettings.WebAttribute.JavascriptCanAccessClipboard, true);
         page.settings().setAttribute(QWebEngineSettings.WebAttribute.PluginsEnabled, false);

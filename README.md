@@ -34,8 +34,9 @@ Drop the file onto the module manager and write `!roll` in a chat. That's all.
 3. Start TeamSpeak and open **Plugins → TSJava Module Bridge → Module Manager…** A few examples are included.
    They are switched off until you enable them.
 
-Java is included. TSJava is tested on Windows with TeamSpeak 3.6.2. The Linux and macOS versions are built but
-have not been tried in a real client yet. It does not work with the new TeamSpeak client (versions 5 and 6).
+Java is included. TSJava is used on Windows with TeamSpeak 3.6.2. On Linux it was tried in TeamSpeak 3.6.2 on
+Ubuntu 24.04, but not yet on a server with other people. The macOS version is built but has not been tried in a
+real client. It does not work with the new TeamSpeak client (versions 5 and 6).
 
 > **Only install modules you trust.** A module has the same rights as TeamSpeak itself and can also read your files.
 

@@ -9,6 +9,9 @@ import java.util.function.Consumer;
  * <p>The page talks to the module with {@code tsjava.send(text)} and gets its messages with
  * {@code tsjava.onMessage = text => ...}. It cannot leave its own files: links and other addresses are blocked.
  * Nothing that strangers sent should reach the page as HTML or script.
+ *
+ * <p>On Linux {@code postMessage} would crash the client's browser. There the bridge replaces it for windows and
+ * {@code MessageChannel}, and passes the data itself instead of a copy. Web workers do not work there.
  */
 public interface WebPanel extends Panel {
 
