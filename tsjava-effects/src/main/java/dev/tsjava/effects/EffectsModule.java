@@ -7,6 +7,7 @@ import dev.tsjava.api.client.Server;
 import dev.tsjava.api.event.EventPriority;
 import dev.tsjava.api.event.sdk.EditCapturedVoiceDataEvent;
 import dev.tsjava.api.event.sdk.EditPlaybackVoiceDataEvent;
+import dev.tsjava.api.log.Logger;
 import dev.tsjava.api.module.Module;
 import dev.tsjava.api.store.Store;
 import dev.tsjava.api.ui.Panel;
@@ -24,13 +25,16 @@ public final class EffectsModule extends Module {
         private final Store store;
         private volatile Chain chain;
         private volatile boolean off;
+        private final Logger logger;
 
-        Target(String label, String key, Store store) {
+        Target(String label, String key, Store store, Logger logger) {
+            this.logger = logger;
             this.label = label;
             this.key = key;
             this.store = store;
             this.chain = Chain.restore(store.get(key, ""));
             this.off = store.get(key + ".off", "").equals("yes");
+            logger.info("{}: chain {}{}", label, chain.save(), off ? ", off" : "");
         }
 
         Chain chain() {
@@ -48,6 +52,7 @@ public final class EffectsModule extends Module {
             chain = changed;
             if (save) {
                 store.set(key, changed.save());
+                logger.debug("{}: chain {}", label, changed.save());
             }
         }
 
@@ -59,6 +64,7 @@ public final class EffectsModule extends Module {
         void setOff(boolean value) {
             off = value;
             store.set(key + ".off", value ? "yes" : "no");
+            logger.info("{}: effects {}", label, value ? "off" : "on");
         }
     }
 
@@ -139,8 +145,8 @@ public final class EffectsModule extends Module {
 
     @Override
     public void onEnable() {
-        Target mine = new Target("Microphone", "microphone", store());
-        Target others = new Target("Other people", "others", store());
+        Target mine = new Target("Microphone", "microphone", store(), logger());
+        Target others = new Target("Other people", "others", store(), logger());
         Trial trial = new Trial() {
             private Sound last;
 
@@ -177,6 +183,7 @@ public final class EffectsModule extends Module {
         events().subscribe(EditPlaybackVoiceDataEvent.class, EventPriority.HIGH, false, e -> {
             if (racks.size() > 500) {
                 racks.clear(); // people who left long ago
+                logger().debug("Forgot the voices of people who left");
             }
             Rack rack = racks.computeIfAbsent(e.connectionId() + "/" + e.clientID(), k -> new Rack(others::heard, others.meter));
             synchronized (rack) {

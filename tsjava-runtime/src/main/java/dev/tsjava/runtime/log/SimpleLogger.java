@@ -14,11 +14,16 @@ final class SimpleLogger implements Logger {
 
     @Override
     public void log(Level level, String message, Object... args) {
-        if (level == Level.DEBUG && !log.isDebugEnabled()) {
+        if (level == Level.DEBUG && !isDetailed()) {
             return;
         }
         Throwable error = args.length > 0 && args[args.length - 1] instanceof Throwable t ? t : null;
         log.write(name, level, MessageFormat.format(message, args), error);
+    }
+
+    @Override
+    public boolean isDetailed() {
+        return log.isDetailed(name);
     }
 
     @Override

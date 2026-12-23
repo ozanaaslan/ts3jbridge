@@ -25,11 +25,38 @@ import java.util.function.Consumer;
 public final class EventBusImpl {
 
     record Handler(String owner, Object key, Class<? extends Event> type, EventPriority priority, boolean ignoreCancelled,
-                   Consumer<Event> consumer, Logger logger, long sequence, Failures failures) {
+                   Consumer<Event> consumer, Logger logger, long sequence, Failures failures, Slowness slowness) {
 
         Handler(String owner, Object key, Class<? extends Event> type, EventPriority priority, boolean ignoreCancelled,
                 Consumer<Event> consumer, Logger logger, long sequence) {
-            this(owner, key, type, priority, ignoreCancelled, consumer, logger, sequence, new Failures());
+            this(owner, key, type, priority, ignoreCancelled, consumer, logger, sequence, new Failures(), new Slowness());
+        }
+    }
+
+    /** Tells once a minute if a handler holds TeamSpeak up. Sound comes in blocks of 20 ms, so nobody may take long for one. */
+    static final class Slowness {
+        private static final long SOUND_NANOS = 10_000_000L;
+        private static final long OTHER_NANOS = 250_000_000L;
+        private static final long PERIOD_NANOS = 60_000_000_000L;
+        private long told;
+        private int count;
+        private long longest;
+
+        void took(Logger logger, Event event, long nanos, long now) {
+            if (nanos > (event instanceof HighFrequencyEvent ? SOUND_NANOS : OTHER_NANOS)) {
+                report(logger, event.eventName(), nanos, now);
+            }
+        }
+
+        private synchronized void report(Logger logger, String event, long nanos, long now) {
+            count++;
+            longest = Math.max(longest, nanos);
+            if (told == 0 || now - told >= PERIOD_NANOS) {
+                logger.warn("Handler for {} was slow {} time(s), up to {} ms; TeamSpeak waits for it", event, count, longest / 1_000_000);
+                told = now;
+                count = 0;
+                longest = 0;
+            }
         }
     }
 
@@ -129,8 +156,11 @@ public final class EventBusImpl {
             if (handler.ignoreCancelled() && event instanceof Cancellable c && c.isCancelled()) {
                 continue;
             }
+            long start = System.nanoTime();
             try {
                 handler.consumer().accept(event);
+                long now = System.nanoTime();
+                handler.slowness().took(handler.logger(), event, now - start, now);
             } catch (Throwable t) {
                 Throwable cause = t instanceof HandlerInvocationException h ? h.getCause() : t;
                 handler.failures().report(handler.logger(), event.eventName(), cause, System.nanoTime());

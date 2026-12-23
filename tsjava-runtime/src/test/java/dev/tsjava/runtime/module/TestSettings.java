@@ -11,6 +11,6 @@ public final class TestSettings {
 
     public static SettingsImpl in(Path folder) {
         Logger logger = RuntimeLog.inMemoryForTests().logger("t");
-        return new SettingsImpl(new JsonStore(folder.resolve("settings.json"), logger), new TimersImpl("t", TestSettings.class.getClassLoader(), logger));
+        return new SettingsImpl(new JsonStore(folder.resolve("settings.json"), logger), new TimersImpl("t", TestSettings.class.getClassLoader(), logger), dev.tsjava.runtime.log.RuntimeLog.inMemoryForTests().logger("t"));
     }
 }

@@ -244,6 +244,10 @@ public final class TsJavaRuntime {
         return configDir;
     }
 
+    public RuntimeLog log() {
+        return log;
+    }
+
     public Path logsDir() {
         return logsDir;
     }

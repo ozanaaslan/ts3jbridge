@@ -53,6 +53,7 @@ public final class ManagerPanel extends JPanel {
     private final JTable table = new JTable(model);
     private final JEditorPane details = new JEditorPane("text/html", "");
     private final JTextArea log = new JTextArea();
+    private final javax.swing.JCheckBox detailed = new javax.swing.JCheckBox("Detailed log");
     private final JTabbedPane tabs = new JTabbedPane();
     private final JLabel status = new JLabel(" ");
     private final SettingsPage settings = new SettingsPage(this::setStatus);
@@ -122,7 +123,17 @@ public final class ManagerPanel extends JPanel {
         detailPanel.add(moduleButtons, BorderLayout.SOUTH);
 
         tabs.addTab("Details", detailPanel);
-        tabs.addTab("Log", new JScrollPane(log));
+        JPanel logPanel = new JPanel(new BorderLayout());
+        logPanel.add(new JScrollPane(log), BorderLayout.CENTER);
+        detailed.setToolTipText("Also keeps the small steps of this module, to find out what goes wrong. Counts at once and after a restart");
+        detailed.addActionListener(e -> selected().ifPresent(m -> {
+            runtime.log().setDetailed(id(m), detailed.isSelected());
+            refreshLog();
+        }));
+        JPanel logOptions = new JPanel(new FlowLayout(FlowLayout.LEFT));
+        logOptions.add(detailed);
+        logPanel.add(logOptions, BorderLayout.SOUTH);
+        tabs.addTab("Log", logPanel);
         tabs.addTab("Settings", settings);
         tabs.addChangeListener(e -> refreshLog());
 
@@ -400,6 +411,8 @@ public final class ManagerPanel extends JPanel {
             return;
         }
         String id = selected().map(ManagerPanel::id).orElse(null);
+        detailed.setEnabled(id != null);
+        detailed.setSelected(id != null && runtime.log().isDetailed(id));
         Path file = runtime.logsDir().resolve("latest.log");
         StringBuilder sb = new StringBuilder();
         try {

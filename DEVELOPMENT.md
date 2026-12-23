@@ -38,7 +38,7 @@ plugins/
    ├─ lib/              tsjava-api.jar, tsjava-runtime.jar
    ├─ modules/          ← drop .jar and .js modules here
    ├─ config/<module>/  per-module data folder
-   ├─ logs/             latest.log (Java), native.log (plugin)
+   ├─ logs/             latest.log (Java; earlier.log when it got larger than 10 MB), native.log (plugin)
    └─ jvm.options       JVM flags, optional java.home override
 ```
 
@@ -107,6 +107,10 @@ public final class MyModule extends Module {
     }
 }
 ```
+
+`logger().debug(...)` is for the small steps: such messages are kept while "Detailed log" is ticked in the tab "Log" of the
+module manager. Changed settings, start times and handlers that hold TeamSpeak up are logged for every module by itself.
+Never log what people say, addresses or passwords.
 
 ### Servers, channels and clients
 

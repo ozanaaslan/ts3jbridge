@@ -678,7 +678,7 @@ public final class ModuleManager implements ModuleRegistry {
             e.events = eventBus.view(id, moduleLogger);
             Path folder = configDir.resolve(id);
             e.timers = new TimersImpl(id, e.loader, moduleLogger);
-            e.settings = new SettingsImpl(new JsonStore(folder.resolve("settings.json"), moduleLogger), e.timers);
+            e.settings = new SettingsImpl(new JsonStore(folder.resolve("settings.json"), moduleLogger), e.timers, moduleLogger);
             module.initialize(new ModuleContextImpl(e.descriptor, moduleLogger, e.events, teamSpeak, configDir, this, ui.forModule(id, moduleLogger),
                     ui.hooks(id, moduleLogger), ui.audio(id, e.events, moduleLogger),
                     ui.widgets(id, moduleLogger), new CommandsImpl(e.descriptor.name(), e.events, teamSpeak, moduleLogger),
@@ -705,10 +705,11 @@ public final class ModuleManager implements ModuleRegistry {
             e.fail("Dependency '" + missing.get() + "' is not enabled");
             return;
         }
+        long start = System.nanoTime();
         try {
             runStep(e, Module::onEnable);
             e.state = ModuleState.ENABLED;
-            logger.info("Enabled {} {}", id, e.descriptor.version());
+            logger.info("Enabled {} {} in {} ms", id, e.descriptor.version(), (System.nanoTime() - start) / 1_000_000);
         } catch (Throwable t) {
             Throwable cause = unwrap(t);
             log.logger(id).error("Failed to enable {}", id, cause);

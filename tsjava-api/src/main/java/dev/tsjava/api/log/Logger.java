@@ -6,6 +6,9 @@ package dev.tsjava.api.log;
  *
  * <p>Messages support {@code {}} placeholders: {@code logger.info("Joined {}", name)}.
  * A trailing {@link Throwable} argument is logged with its stack trace.
+ *
+ * <p>DEBUG messages are only kept while the user has ticked "Detailed log" for the module in the module manager, so
+ * they may be many. Never log what people say, addresses or passwords.
  */
 public interface Logger {
 
@@ -32,6 +35,11 @@ public interface Logger {
 
     default void error(String message, Object... args) {
         log(Level.ERROR, message, args);
+    }
+
+    /** Whether DEBUG messages are kept at the moment; to skip work that is only done for them. */
+    default boolean isDetailed() {
+        return true;
     }
 
     String name();

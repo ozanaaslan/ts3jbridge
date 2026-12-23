@@ -1,5 +1,6 @@
 package dev.tsjava.runtime.module;
 
+import dev.tsjava.api.log.Logger;
 import dev.tsjava.api.settings.Setting;
 import dev.tsjava.api.settings.Settings;
 import java.util.List;
@@ -23,7 +24,10 @@ public final class SettingsImpl implements Settings {
     private final List<Item<?>> items = new CopyOnWriteArrayList<>();
     private final AtomicInteger version = new AtomicInteger();
 
-    SettingsImpl(JsonStore store, TimersImpl timers) {
+    private final Logger logger;
+
+    SettingsImpl(JsonStore store, TimersImpl timers, Logger logger) {
+        this.logger = logger;
         this.store = store;
         this.timers = timers;
     }
@@ -153,6 +157,8 @@ public final class SettingsImpl implements Settings {
                 store.set(id, checked);
                 value = checked;
             }
+            // Texts may be private. Sliders send many values while they move.
+            logger.log(kind == Kind.NUMBER ? Logger.Level.DEBUG : Logger.Level.INFO, "Setting {}: {}", id, kind == Kind.TEXT ? "changed" : checked);
             handlers.forEach(h -> timers.soon(() -> h.accept(checked)));
             return true;
         }
