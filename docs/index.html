@@ -763,6 +763,7 @@ widget("Soundboard", w =&gt; sounds.map(k =&gt; w.button(k, () =&gt; audio.speak
 <p>Right-click somebody and choose <b>Send files...</b>. They see name and size and decide. Both can pause and resume, and a transfer goes on where it was after a lost connection or a restart. At the end the file is compared with the original.</p>
 <h3>Video</h3>
 <p>Behind the names you see who shares a screen or a camera, how many watch, and with an eye who watches. Only those who may watch are told. A short sound says when somebody begins or stops watching and when a video ends. Both can be switched off in the settings of the module.</p>
+<p>Whoever has a slow connection gets a second, smaller picture, and everybody else keeps the large one. Only those with a slow connection ever cause the second one to be made. Switch it off under <b>Details</b> if you would rather let them miss pictures. On Windows the graphics card records, shrinks and packs screens and windows by itself, so games keep the processor. If a driver cannot do that, FFmpeg takes over.</p>
 <h3>TeamSpeak from Flathub</h3>
 <p>The plugin folder is <code>~/.var/app/com.teamspeak.TeamSpeak3/.ts3client/plugins</code>. To install by hand, unpack the <code>.ts3_plugin</code> file, which is a ZIP file, into <code>.ts3client</code> there. The sandbox only lets TeamSpeak use some things:</p>
 <ul>
