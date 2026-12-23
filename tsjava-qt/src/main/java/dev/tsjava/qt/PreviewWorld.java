@@ -116,6 +116,10 @@ final class PreviewWorld implements TeamSpeak {
                 move((Integer) a[1], (Long) a[2]);
                 return null;
             }
+            case "playWaveFile" -> {
+                chat.accept("[i]Sound: " + java.nio.file.Path.of((String) a[1]).getFileName() + "[/i]");
+                return null;
+            }
             case "sendPluginCommand" -> {
                 sent.accept("command", (String) a[2]);
                 return null;

@@ -525,8 +525,8 @@ ui().dock("Side panel", DockArea.RIGHT, () -&gt; new javax.swing.JPanel());
 WebPanel page = ui().webDock("Page", DockArea.RIGHT, dataFolder().resolve("index.html"));   // a local HTML file
 page.onMessage(text -&gt; page.send("You wrote " + text));   // in the page: tsjava.send("Hi"), tsjava.onMessage = text =&gt; ...
 ui().chat().cover(dataFolder().resolve("chat.html"));   // a page in the place of the chat text, hidden until setVisible(true)
-ui().bubble(client).setText("hello");   // a text next to somebody in the channel tree
-ui().badge(client).show(picture);   // a small symbol behind the name</pre>
+teamSpeak().servers().current().ifPresent(s -&gt; s.currentChannel().clients().forEach(c -&gt; ui().bubble(c).setText("hello")));   // texts next to people in the channel tree
+teamSpeak().servers().current().ifPresent(s -&gt; s.currentChannel().clients().forEach(c -&gt; ui().badge(c).show(new java.awt.image.BufferedImage(60, 48, 2))));   // small symbols behind their names</pre>
 </div>
 <p class="note">TeamSpeak reads right-click menus and hotkeys only once, when it starts. New entries appear after a restart. The user picks the key in the hotkey settings.</p>
 <p>Swing content takes on TeamSpeak's colours and font. Widgets are easier for small things, Swing is for windows of your own.</p>
