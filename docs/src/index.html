@@ -70,6 +70,8 @@ td code { overflow-wrap:normal; }
 <a href="#objects">Servers, channels, people</a><a href="#events">Events</a><a href="#commands">Chat commands</a><a href="#results">Did it work?</a><a href="#admin">Groups, bans, permissions</a><a href="#channels">Channels and files</a><a href="#peers">Between clients</a><a href="#widgets">Widgets</a><a href="#settings">Settings, storage, timers</a><a href="#windows">Menus and windows</a><a href="#sound">Sound and 3D</a><a href="#client">Changing the client</a>
 <span>Low level</span>
 <a href="#sdk">SDK functions</a><a href="#raw">Raw events</a><a href="#qt">Qt directly</a>
+<span>Included modules</span>
+<a href="#together">Chat, files and video</a>
 <span>Look things up</span>
 <a href="#recipes">Recipes</a><a href="#js-table">All JS functions</a><a href="#reference">API reference</a><a href="#faq">FAQ</a>
 </nav>
@@ -520,7 +522,10 @@ ui().addToolBarButton("Java", "Shows my window",
 ui().embed(Section.CHAT_TABS, Placement.TAB, () -&gt; new javax.swing.JTextArea()).setTitle("Notes");
 ui().dock("Side panel", DockArea.RIGHT, () -&gt; new javax.swing.JPanel());
 WebPanel page = ui().webDock("Page", DockArea.RIGHT, dataFolder().resolve("index.html"));   // a local HTML file
-page.onMessage(text -&gt; page.send("You wrote " + text));   // in the page: tsjava.send("Hi"), tsjava.onMessage = text =&gt; ...</pre>
+page.onMessage(text -&gt; page.send("You wrote " + text));   // in the page: tsjava.send("Hi"), tsjava.onMessage = text =&gt; ...
+ui().chat().cover(dataFolder().resolve("chat.html"));   // a page in the place of the chat text, hidden until setVisible(true)
+ui().bubble(client).setText("hello");   // a text next to somebody in the channel tree
+ui().badge(client).show(picture);   // a small symbol behind the name</pre>
 </div>
 <p class="note">TeamSpeak reads right-click menus and hotkeys only once, when it starts. New entries appear after a restart. The user picks the key in the hotkey settings.</p>
 <p>Swing content takes on TeamSpeak's colours and font. Widgets are easier for small things, Swing is for windows of your own.</p>
@@ -741,6 +746,32 @@ widget("Soundboard", w =&gt; sounds.map(k =&gt; w.button(k, () =&gt; audio.speak
 <div id="types"></div>
 </section>
 
+<section id="together">
+<h2>Chat, files and video</h2>
+<p>These modules connect people directly with each other. Both sides need TSJava and the module. The other person always has to agree first, because each side can then see the other's IP address.</p>
+<h3>Reworked Chat</h3>
+<p>As soon as somebody else has the module too, a modern view takes the place of the chat text: pictures, GIFs, sounds, code with colours, emojis and files. The tabs and the field for writing stay TeamSpeak's. With everybody else the chat stays as it is, and <b>Classic view</b> below the chat always brings the usual one back.</p>
+<ul>
+<li><b>Private chats</b> start through the server. Once both have agreed to <b>Chat directly and encrypted</b>, messages and files go from computer to computer, and the server does not see them. If the connection breaks, they wait; they never go through the server by themselves. With <b>Verify</b> both compare a number, for example while talking. If it is the same, nobody is in between.</li>
+<li><b>In a channel</b> the text still goes through the server, so that everybody can read it. Pictures and files go directly to those who have the module.</li>
+<li>Write <code>**bold**</code>, <code>`code`</code>, <code>:smile:</code> or a block between lines of <code>```</code>. HTML is shown as a small page without scripts and without anything from the internet.</li>
+<li>Pictures and sounds of people you trust appear at once, everything else after a click. What was said is gone when TeamSpeak ends.</li>
+</ul>
+<h3>Send Files</h3>
+<p>Right-click somebody and choose <b>Send files...</b>. They see name and size and decide. Both can pause and resume, and a transfer goes on where it was after a lost connection or a restart. At the end the file is compared with the original.</p>
+<h3>Video</h3>
+<p>Behind the names you see who shares a screen or a camera, how many watch, and with an eye who watches. Only those who may watch are told. A short sound says when somebody begins or stops watching and when a video ends. Both can be switched off in the settings of the module.</p>
+<h3>TeamSpeak from Flathub</h3>
+<p>The plugin folder is <code>~/.var/app/com.teamspeak.TeamSpeak3/.ts3client/plugins</code>. To install by hand, unpack the <code>.ts3_plugin</code> file, which is a ZIP file, into <code>.ts3client</code> there. The sandbox only lets TeamSpeak use some things:</p>
+<ul>
+<li>To share a screen, pick <b>Choose a screen or window</b>. Your desktop then asks what to share. The windows below it are only those of X11 programs.</li>
+<li>Only the downloads folder can be used for files. For more: <code>flatpak override --user --filesystem=home com.teamspeak.TeamSpeak3</code></li>
+<li>For cameras: <code>flatpak override --user --device=all com.teamspeak.TeamSpeak3</code></li>
+<li>To listen along with Spotify: <code>flatpak override --user --talk-name=org.mpris.MediaPlayer2.spotify com.teamspeak.TeamSpeak3</code></li>
+</ul>
+<p>Restart TeamSpeak after each of them.</p>
+</section>
+
 <section id="faq">
 <h2>FAQ</h2>
 <details><summary>The examples do nothing. Why?</summary><p>They are switched off at first. Open the Module Manager, select one and click <b>Enable</b>.</p></details>
@@ -755,8 +786,8 @@ widget("Soundboard", w =&gt; sounds.map(k =&gt; w.button(k, () =&gt; audio.speak
 <details><summary>Which JavaScript works?</summary><p>Modern JavaScript with arrow functions, template strings, <code>?.</code> and <code>??</code>. Not included are <code>class</code>, <code>async/await</code>, <code>for (const … of …)</code> (use <code>let</code>), rest parameters and <code>f(...list)</code>. Browser features such as <code>document</code> or <code>fetch</code> do not exist.</p></details>
 <details><summary>Do others see my widgets or hear my effects?</summary><p>Widgets, menus and <code>audio.voices</code> exist only on your side. Others can hear <code>audio.mic</code> and <code>audio.speak</code>.</p></details>
 <details><summary>Do others need TSJava to use my commands?</summary><p>No. With <code>everyone: true</code>, an ordinary message is enough. Your client has to be running.</p></details>
-<details><summary>Which systems are supported?</summary><p>It is tested on Windows with TeamSpeak 3.6.2. Linux and macOS are prepared but have not been tried yet. TSJava is not made for the new TeamSpeak client (versions 5 and 6).</p></details>
-<details><summary>Where are the files?</summary><p>On Windows in <code>%APPDATA%\TS3Client\plugins\tsjava</code>: <code>modules</code> for modules, <code>config/&lt;module&gt;</code> for their data, <code>logs</code> for logs. Widget positions are in <code>config/widgets.properties</code>.</p></details>
+<details><summary>Which systems are supported?</summary><p>It is tested on Windows with TeamSpeak 3.6.2. Linux is tried without a server so far, the version for macOS has not been tried yet. TSJava is not made for the new TeamSpeak client (versions 5 and 6).</p></details>
+<details><summary>Where are the files?</summary><p>On Windows in <code>%APPDATA%\TS3Client\plugins\tsjava</code>: <code>modules</code> for modules, <code>config/&lt;module&gt;</code> for their data, <code>logs</code> for logs. On Linux in <code>~/.ts3client/plugins/tsjava</code>. Widget positions are in <code>config/widgets.properties</code>.</p></details>
 </section>
 </main>
 <script src="levels.js"></script>

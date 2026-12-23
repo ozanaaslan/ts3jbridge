@@ -24,7 +24,7 @@
         <!-- -Dskip.jre=true: no bundled JRE (uses JAVA_HOME / java.home in jvm.options). -->
         <skip.jre>false</skip.jre>
         <!-- JDK modules in the bundled runtime. Modules that need more can ask for it to be extended. -->
-        <jre.modules>java.base,java.datatransfer,java.desktop,java.instrument,java.logging,java.management,java.naming,java.net.http,java.prefs,java.scripting,java.security.jgss,java.sql,java.xml,java.xml.crypto,jdk.charsets,jdk.httpserver,jdk.management,jdk.unsupported,jdk.zipfs</jre.modules>
+        <jre.modules>java.base,java.datatransfer,java.desktop,java.instrument,java.logging,java.management,java.naming,java.net.http,java.prefs,java.scripting,java.security.jgss,java.sql,java.xml,java.xml.crypto,jdk.charsets,jdk.crypto.ec,jdk.httpserver,jdk.management,jdk.unsupported,jdk.zipfs</jre.modules>
         <stage.dir>${project.build.directory}/stage</stage.dir>
         <data.dir>${stage.dir}/plugins/tsjava</data.dir>
     </properties>
