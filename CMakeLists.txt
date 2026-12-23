@@ -127,3 +127,17 @@ else()
         target_link_options(tsjava PRIVATE -Wl,--no-undefined)
     endif()
 endif()
+
+# ---------------------------------------------------------------------------
+# Helper of the module Video (Windows only): lists windows, records the sound
+# of the computer. tsjava-video packs it into its jar.
+# ---------------------------------------------------------------------------
+if(WIN32)
+    add_executable(screenhelper native/tools/win/screenhelper.cpp)
+    target_compile_definitions(screenhelper PRIVATE UNICODE _WIN32_WINNT=0x0A00)
+    target_link_libraries(screenhelper PRIVATE ole32 uuid gdi32 user32 dwmapi)
+    if(MINGW)
+        target_link_options(screenhelper PRIVATE -static -s -mcrtdll=ucrt)
+    endif()
+    set_target_properties(screenhelper PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/out")
+endif()

@@ -12,6 +12,8 @@ TSJava itself is under the GNU GPL, version 3 or later, with an additional permi
 
 The module `direct.jar`, which is not part of this package, contains iroh (MIT or Apache 2.0, https://github.com/n0-computer/iroh-ffi),
 Kotlin and kotlinx.coroutines (Apache 2.0) and JNA (LGPL 2.1 or Apache 2.0). `whiteboard.jar` contains Excalidraw and React (MIT).
+`video.jar` contains the program FFmpeg with its libraries (LGPL 3, https://ffmpeg.org, built by https://github.com/bytedeco/javacpp-presets)
+with OpenH264 (BSD), Opus (BSD) and others.
 
 These files are unchanged. You can replace each of them with your own build.
 
