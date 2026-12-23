@@ -368,10 +368,13 @@ class ClientObjectsTest {
                 new dev.tsjava.runtime.event.EventBusImpl().view("test", LOGGER), file, LOGGER);
         int[] n = new int[1];
         String[] typed = new String[1];
+        var pictures = new java.awt.image.BufferedImage[] {new java.awt.image.BufferedImage(160, 80, 1), new java.awt.image.BufferedImage(60, 30, 1)};
+        pictures[1].setRGB(5, 5, 0xFF8000);
         var widgets = registry.forOwner("m", LOGGER);
         widgets.add("a", "A", s -> dev.tsjava.api.widget.Element.button("n" + n[0], () -> n[0]++));
         widgets.add("b", "B", s -> dev.tsjava.api.widget.Element.column(
-                dev.tsjava.api.widget.Element.input("name", t -> typed[0] = t), dev.tsjava.api.widget.Element.text("typed " + typed[0])));
+                dev.tsjava.api.widget.Element.input("name", t -> typed[0] = t), dev.tsjava.api.widget.Element.text("typed " + typed[0]),
+                dev.tsjava.api.widget.Element.picture(pictures[Math.min(1, n[0])], 40)));
         String[] picked = {"two"};
         var lists = widgets.add("c", "C", s -> dev.tsjava.api.widget.Element.row(
                 dev.tsjava.api.widget.Element.choice(List.of("one", "two", "three"), picked[0], v -> picked[0] = v),
@@ -394,6 +397,11 @@ class ClientObjectsTest {
         QPushButton roll = board.findChildren(QPushButton.class).stream().filter(b -> b.text().equals("n0")).findFirst().orElseThrow();
         roll.click();
         pump(() -> roll.text().equals("n1")); // the same button, changed
+        QLabel drawn = board.findChildren(QLabel.class).stream().filter(l -> l.pixmap() != null && !l.pixmap().isNull()).findFirst().orElseThrow();
+        assertEquals(40, drawn.pixmap().height()); // made smaller
+        registry.updateAll();
+        pump(() -> drawn.pixmap().height() == 30);
+        assertEquals(0xFFFF8000, drawn.pixmap().toImage().pixel(5, 5));
         QLineEdit input = board.findChild(QLineEdit.class);
         input.setText("Eva");
         input.returnPressed.emit();

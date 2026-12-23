@@ -22,6 +22,8 @@ public sealed interface Element {
 
     record Image(Path file, int height) implements Element {}
 
+    record Picture(java.awt.image.BufferedImage picture, int height) implements Element {}
+
     record Items(List<String> items, IntConsumer onClick) implements Element {
         public Items {
             items = List.copyOf(items);
@@ -85,6 +87,11 @@ public sealed interface Element {
     /** A picture file, scaled to at most this height. */
     static Element image(Path file, int height) {
         return new Image(file, height);
+    }
+
+    /** A picture from memory, scaled to at most this height. Do not change it afterwards; for a new one make a new image. */
+    static Element picture(java.awt.image.BufferedImage picture, int height) {
+        return new Picture(picture, height);
     }
 
     /** A list; {@code onClick} gets the index of the clicked line. */

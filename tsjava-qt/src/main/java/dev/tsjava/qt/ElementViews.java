@@ -50,6 +50,7 @@ final class ElementViews {
             case Element.Text t -> new TextView(slot);
             case Element.Button b -> new ButtonView(slot);
             case Element.Image i -> new ImageView(slot);
+            case Element.Picture p -> new ImageView(slot);
             case Element.Items i -> new ItemsView(slot);
             case Element.Slider s -> new SliderView(slot);
             case Element.Check c -> new CheckView(slot);
@@ -129,6 +130,7 @@ final class ElementViews {
     private static final class ImageView extends View {
         private final QLabel label = new QLabel();
         private String loaded = "";
+        private Element.Picture drawn;
 
         ImageView(Slot slot) {
             super(slot);
@@ -139,9 +141,18 @@ final class ElementViews {
 
         @Override
         boolean show(Element e) {
+            if (e instanceof Element.Picture p) {
+                if (drawn == null || drawn.picture() != p.picture() || drawn.height() != p.height()) {
+                    drawn = p;
+                    loaded = "";
+                    draw(pixmap(p.picture()), p.height());
+                }
+                return true;
+            }
             if (!(e instanceof Element.Image i)) {
                 return false;
             }
+            drawn = null;
             long changed = 0;
             try {
                 changed = Files.getLastModifiedTime(i.file()).toMillis();
@@ -155,11 +166,31 @@ final class ElementViews {
                 if (picture.isNull()) {
                     label.setText("No picture " + i.file().getFileName());
                 } else {
-                    int height = Math.max(1, Math.min(i.height(), 2000));
-                    label.setPixmap(picture.height() > height ? picture.scaledToHeight(height, Qt.TransformationMode.SmoothTransformation) : picture);
+                    draw(picture, i.height());
                 }
             }
             return true;
+        }
+
+        private void draw(QPixmap picture, int most) {
+            int height = Math.max(1, Math.min(most, 2000));
+            label.setPixmap(picture.height() > height ? picture.scaledToHeight(height, Qt.TransformationMode.SmoothTransformation) : picture);
+        }
+
+        private static QPixmap pixmap(java.awt.image.BufferedImage picture) {
+            java.awt.image.BufferedImage plain = new java.awt.image.BufferedImage(picture.getWidth(), picture.getHeight(), java.awt.image.BufferedImage.TYPE_INT_RGB);
+            java.awt.Graphics2D g = plain.createGraphics();
+            g.drawImage(picture, 0, 0, null);
+            g.dispose();
+            java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+            try {
+                javax.imageio.ImageIO.write(plain, "bmp", bytes);
+            } catch (java.io.IOException impossible) {
+                throw new java.io.UncheckedIOException(impossible);
+            }
+            QPixmap made = new QPixmap();
+            made.loadFromData(bytes.toByteArray());
+            return made;
         }
     }
 
