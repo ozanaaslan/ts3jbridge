@@ -17,6 +17,7 @@ How TSJava is built, and the API in short. The full guide is [docs/index.html](d
 | `tsjava-example-module/` | Hello-world module, also a template |
 | `tsjava-noise-cancelling/` | Module that removes noise from the microphone: Java versions of RNNoise 0.2 (BSD) and DeepFilterNet 3 (MIT; weights made with `tools/ExportDeepFilterNet.java`), licences in its jar, behind the module API. Not part of the package; install `target/noise-cancelling.jar` |
 | `tsjava-spotify/` | Module "Listen Together": people in a channel hear the same song in their own Spotify. Reads and operates the Spotify app through `spotify.ps1` (Windows media controls and accessibility interface, no Spotify API), the modules talk through `peers()`. Windows only. Not part of the package; install `target/spotify.jar` |
+| `tsjava-soundboard/` | Module "Soundboard": buttons that play MP3 and WAV files into the microphone, with a hotkey for each; takes over the sounds of RP Soundboard. Contains the MP3 decoder of JLayer (LGPL). Not part of the package; install `target/soundboard.jar` |
 | `tsjava-dist/`, `packaging/` | Builds the `.ts3_plugin` installer with a trimmed Java 25 (LTS) runtime |
 | `ts3client-pluginsdk-26/` | TeamSpeak's plugin SDK. Not part of this repository: CMake downloads it from [TeamSpeak](https://github.com/teamspeak/ts3client-pluginsdk) |
 

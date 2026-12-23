@@ -28,6 +28,7 @@
         <module>tsjava-example-module</module>
         <module>tsjava-noise-cancelling</module>
         <module>tsjava-spotify</module>
+        <module>tsjava-soundboard</module>
     </modules>
 
     <properties>
