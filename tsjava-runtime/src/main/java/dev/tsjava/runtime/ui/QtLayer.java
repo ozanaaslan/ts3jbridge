@@ -69,7 +69,8 @@ public final class QtLayer {
                 List<Path> natives = jars.stream().filter(f -> f.getFileName().toString().endsWith("-native.jar")).toList();
                 Path nativeDir = extractNatives(natives, baseDir.resolve("cache").resolve("qtjambi"));
                 // Qt itself comes from the client (already loaded); QtJambi's own libraries from our cache.
-                System.setProperty("io.qt.library-path-override", clientDir + File.pathSeparator + nativeDir);
+                // Last what the client's Qt lacks for QtJambi on Linux.
+                System.setProperty("io.qt.library-path-override", clientDir + File.pathSeparator + nativeDir + File.pathSeparator + qtLib);
                 System.setProperty("io.qt.no-native-deployment", "true");
                 URL[] urls = new URL[jars.size()];
                 for (int i = 0; i < urls.length; i++) {

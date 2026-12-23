@@ -217,6 +217,9 @@
                                 <copy todir="${data.dir}">
                                     <fileset dir="${project.build.directory}/jars"/>
                                 </copy>
+                                <!-- Linux only, see native/platform/posix/qtparts_linux.cpp -->
+                                <copy file="${native.dir}/libtsjava_qtparts.so" todir="${data.dir}/lib/qt" if:set="qt.parts"/>
+                                <copy file="${native.dir}/libtsjava_qtparts.so" tofile="${data.dir}/lib/qt/libQt5Positioning.so.5" if:set="qt.parts"/>
                                 <copy todir="${data.dir}/modules">
                                     <fileset dir="${project.basedir}/../examples/js" includes="*.js"/>
                                 </copy>
@@ -300,6 +303,7 @@
                 <ts.platform>linux_amd64</ts.platform>
                 <native.lib>tsjava_linux_amd64.so</native.lib>
                 <qtjambi.native>linux-x64</qtjambi.native>
+                <qt.parts>true</qt.parts>
                 <exe.suffix></exe.suffix>
             </properties>
         </profile>

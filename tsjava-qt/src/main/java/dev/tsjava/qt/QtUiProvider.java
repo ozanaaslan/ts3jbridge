@@ -5,6 +5,7 @@ import dev.tsjava.api.ui.Ui;
 import dev.tsjava.runtime.ui.SwingUiProvider;
 import dev.tsjava.runtime.ui.UiProvider;
 import io.qt.core.QCoreApplication;
+import io.qt.core.QLibrary;
 import io.qt.core.QLibraryInfo;
 import io.qt.core.QMetaObject;
 import io.qt.core.QObject;
@@ -107,10 +108,25 @@ public final class QtUiProvider implements UiProvider {
         }
     }
 
+    /** The client for Linux has a Qt without Vulkan; QtJambi's widgets only load if somebody else has that function. */
+    private void addMissingParts() {
+        for (String folder : System.getProperty("io.qt.library-path-override", "").split(java.io.File.pathSeparator)) {
+            java.nio.file.Path parts = java.nio.file.Path.of(folder, "libtsjava_qtparts.so");
+            if (java.nio.file.Files.exists(parts)) {
+                QLibrary library = new QLibrary(parts.toString());
+                library.setLoadHints(QLibrary.LoadHint.ExportExternalSymbolsHint); // visible for the libraries that follow
+                if (!library.load()) {
+                    logger.warn("Cannot load {}: {}", parts, library.errorString());
+                }
+            }
+        }
+    }
+
     private void initialize() {
         Thread.currentThread().setContextClassLoader(qtJambiLoader);
         long t0 = System.nanoTime();
         try {
+            addMissingParts();
             QCoreApplication instance = QCoreApplication.instance();
             if (instance == null) {
                 fail("the client has no QApplication");

@@ -106,6 +106,15 @@ if(TSJAVA_BUILD_HARNESS)
     endif()
 endif()
 
+if(UNIX AND NOT APPLE)
+    # What TeamSpeak's own Qt lacks for QtJambi, see the source.
+    add_library(tsjava_qtparts SHARED native/platform/posix/qtparts_linux.cpp)
+    target_link_options(tsjava_qtparts PRIVATE -nostdlib -s
+        "-Wl,--version-script=${CMAKE_SOURCE_DIR}/native/platform/posix/qtparts_linux.map")
+    set_target_properties(tsjava_qtparts PROPERTIES LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/out"
+        LINK_DEPENDS "${CMAKE_SOURCE_DIR}/native/platform/posix/qtparts_linux.map")
+endif()
+
 if(MSVC)
     target_compile_options(tsjava PRIVATE /W4 /utf-8)
     target_compile_definitions(tsjava PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX WIN32_LEAN_AND_MEAN)

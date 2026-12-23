@@ -1,0 +1,4 @@
+Qt_5_PRIVATE_API {
+    global: _ZNK20QPlatformIntegration28createPlatformVulkanInstanceEP15QVulkanInstance;
+    local: *;
+};
