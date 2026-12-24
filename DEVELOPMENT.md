@@ -75,7 +75,8 @@ Check the build without TeamSpeak:
 build/out/tsjava_harness tsjava-dist/target/stage/plugins/tsjava_<platform>.<ext>
 ```
 
-CI (`.github/workflows/build.yml`) builds all three platforms plus an all-platform package.
+CI (`.github/workflows/build.yml`) builds all three platforms plus an all-platform package. It runs when you start it
+(Actions → build → Run workflow) and for version tags, not on every push.
 
 ### Releasing
 
