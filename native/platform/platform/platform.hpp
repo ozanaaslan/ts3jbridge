@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-namespace tsjava::platform {
+namespace ts3jbridge::platform {
 
 // Directory containing this plugin's shared library (no trailing separator).
 std::string selfModuleDirectory();
@@ -40,4 +40,4 @@ void runOnNewThreadAndWait(const std::function<void()>& fn, std::size_t stackSiz
 // Path separator for this OS ('\\' on Windows, '/' elsewhere).
 char separator();
 
-}  // namespace tsjava::platform
+}  // namespace ts3jbridge::platform

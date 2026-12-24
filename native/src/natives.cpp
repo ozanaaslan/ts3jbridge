@@ -5,7 +5,7 @@
 #include "log.hpp"
 #include "ts3.hpp"
 
-namespace tsjava::natives {
+namespace ts3jbridge::natives {
 
 namespace {
 
@@ -69,4 +69,4 @@ void unregisterAll(JNIEnv* env, jclass bridgeClass) {
     if (bridgeClass) env->UnregisterNatives(bridgeClass);
 }
 
-}  // namespace tsjava::natives
+}  // namespace ts3jbridge::natives

@@ -4,7 +4,7 @@
 
 #include <process.h>
 
-namespace tsjava::platform {
+namespace ts3jbridge::platform {
 
 namespace {
 
@@ -139,4 +139,4 @@ void runOnNewThreadAndWait(const std::function<void()>& fn, std::size_t stackSiz
 
 char separator() { return '\\'; }
 
-}  // namespace tsjava::platform
+}  // namespace ts3jbridge::platform

@@ -18,7 +18,7 @@ import javax.tools.ToolProvider;
 
 /**
  * Writes docs/index.html: docs/src/index.html with the learning game (levels.js) and the API reference,
- * which is read from the sources of tsjava-api, in one file that needs nothing else. Run it in the
+ * which is read from the sources of ts3jbridge-sdk, in one file that needs nothing else. Run it in the
  * project folder after changing the API or the texts: java docs/BuildDocs.java
  */
 public class BuildDocs {
@@ -28,7 +28,7 @@ public class BuildDocs {
 
     public static void main(String[] args) throws Exception {
         List<Path> sources = new ArrayList<>();
-        for (String root : List.of("tsjava-api/src/main/java", "tsjava-api/src/generated/java")) {
+        for (String root : List.of("ts3jbridge-sdk/src/main/java", "ts3jbridge-sdk/src/generated/java")) {
             try (Stream<Path> s = Files.walk(Path.of(root))) {
                 s.filter(p -> p.toString().endsWith(".java")).forEach(sources::add);
             }

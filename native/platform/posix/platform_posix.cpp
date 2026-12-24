@@ -10,7 +10,7 @@
 #include <cstdlib>
 #include <string>
 
-namespace tsjava::platform {
+namespace ts3jbridge::platform {
 
 std::string selfModuleDirectory() {
     Dl_info info{};
@@ -98,4 +98,4 @@ void runOnNewThreadAndWait(const std::function<void()>& fn, std::size_t stackSiz
 
 char separator() { return '/'; }
 
-}  // namespace tsjava::platform
+}  // namespace ts3jbridge::platform

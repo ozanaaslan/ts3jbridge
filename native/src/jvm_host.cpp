@@ -9,7 +9,7 @@
 #include "natives.hpp"
 #include "platform/platform.hpp"
 
-namespace tsjava {
+namespace ts3jbridge {
 
 namespace {
 
@@ -72,7 +72,7 @@ JvmHost::Options JvmHost::readOptions(const std::string& baseDir) const {
     // Defaults that matter for an embedded JVM. -Xrs keeps the JVM away from
     // SIGINT/SIGTERM/SIGQUIT (and console events on Windows) so it does not
     // interfere with the TeamSpeak client's own handlers.
-    options.jvmArgs = {"-Xrs", "-Djava.class.path=", "-Dtsjava.embedded=true"};
+    options.jvmArgs = {"-Xrs", "-Djava.class.path=", "-Dts3jbridge.embedded=true"};
     // Embedding Swing into the client's own windows uses the JDK's embedded-frame classes.
     options.jvmArgs.push_back("--add-exports=java.desktop/sun.awt=ALL-UNNAMED");
 #if defined(_WIN32)
@@ -111,9 +111,9 @@ bool JvmHost::loadJvmLibrary(const Options& options, void*& library, std::string
     std::vector<std::pair<std::string, std::string>> homes;  // (source, path)
     if (!options.javaHome.empty()) homes.emplace_back("jvm.options java.home", options.javaHome);
     // Per-platform folder name lets one all-platform package carry every JRE.
-    homes.emplace_back("bundled", join(baseDirForJre_, std::string("jre-") + TSJAVA_PLATFORM));
+    homes.emplace_back("bundled", join(baseDirForJre_, std::string("jre-") + TS3JBRIDGE_PLATFORM));
     homes.emplace_back("bundled", join(baseDirForJre_, "jre"));
-    if (auto h = platform::getEnv("TSJAVA_JAVA_HOME"); !h.empty()) homes.emplace_back("TSJAVA_JAVA_HOME", h);
+    if (auto h = platform::getEnv("TS3JBRIDGE_JAVA_HOME"); !h.empty()) homes.emplace_back("TS3JBRIDGE_JAVA_HOME", h);
     if (auto h = platform::getEnv("JAVA_HOME"); !h.empty()) homes.emplace_back("JAVA_HOME", h);
 
     std::string tried;
@@ -169,7 +169,7 @@ bool JvmHost::start(const std::string& baseDir, std::string& error) {
             jsize count = 0;
             if (getCreated(&vm, 1, &count) == JNI_OK && count > 0) {
                 log::info("Reusing JVM that already runs in this process (jvm.options are ignored)");
-                JavaVMAttachArgs args{kJniVersion, const_cast<char*>("tsjava-bootstrap"), nullptr};
+                JavaVMAttachArgs args{kJniVersion, const_cast<char*>("ts3jbridge-bootstrap"), nullptr};
                 if (vm->AttachCurrentThread(reinterpret_cast<void**>(&env), &args) != JNI_OK) {
                     error = "Could not attach to the existing JVM";
                     return;
@@ -206,11 +206,11 @@ bool JvmHost::start(const std::string& baseDir, std::string& error) {
 }
 
 jobject JvmHost::createRuntimeClassLoader(JNIEnv* env, const std::string& baseDir, std::string& error) {
-    // new URLClassLoader("tsjava-runtime", URL[]{api.jar, runtime.jar}, ClassLoader.getPlatformClassLoader())
+    // new URLClassLoader("ts3jbridge-runtime", URL[]{api.jar, runtime.jar}, ClassLoader.getPlatformClassLoader())
     // Paths are passed as Java strings (UTF-8 safe) instead of
     // -Djava.class.path, which uses the ANSI code page on Windows.
     const std::string libDir = join(baseDir, "lib");
-    const std::vector<std::string> jars = {join(libDir, "tsjava-api.jar"), join(libDir, "tsjava-runtime.jar")};
+    const std::vector<std::string> jars = {join(libDir, "ts3jbridge-sdk.jar"), join(libDir, "ts3jbridge-runtime.jar")};
     for (const auto& jar : jars) {
         if (!platform::fileExists(jar)) {
             error = "Missing " + jar;
@@ -254,7 +254,7 @@ jobject JvmHost::createRuntimeClassLoader(JNIEnv* env, const std::string& baseDi
         env->SetObjectArrayElement(urls, static_cast<jsize>(i), url);
     }
     jobject parent = env->CallStaticObjectMethod(classLoaderClass, platformLoader);
-    jobject loader = env->NewObject(urlClassLoaderClass, loaderCtor, jni::newString(env, "tsjava-runtime"), urls, parent);
+    jobject loader = env->NewObject(urlClassLoaderClass, loaderCtor, jni::newString(env, "ts3jbridge-runtime"), urls, parent);
     if (!loader) {
         jni::checkAndLogException(env, "createRuntimeClassLoader");
         error = "Could not create the runtime class loader";
@@ -295,16 +295,16 @@ bool JvmHost::bootstrap(JNIEnv* env, const std::string& baseDir, std::string& er
     functions_ = loadClass(env, kFunctionsClass);
     exception_ = loadClass(env, kExceptionClass);
     if (!bootstrap_ || !callbacks_ || !events_ || !bridge_ || !functions_ || !exception_) {
-        error = "tsjava-runtime.jar is incomplete or was built for a newer Java version (see client log)";
+        error = "ts3jbridge-runtime.jar is incomplete or was built for a newer Java version (see client log)";
         return false;
     }
     if (!natives::registerAll(env, bridge_)) {
-        error = "Registering native methods failed (tsjava-runtime.jar does not match this plugin version?)";
+        error = "Registering native methods failed (ts3jbridge-runtime.jar does not match this plugin version?)";
         return false;
     }
     if (env->RegisterNatives(functions_, gen::kFunctionNatives, gen::kFunctionNativeCount) != JNI_OK) {
         jni::checkAndLogException(env, "RegisterNatives(NativeFunctions)");
-        error = "tsjava-runtime.jar does not match this plugin version (client functions)";
+        error = "ts3jbridge-runtime.jar does not match this plugin version (client functions)";
         return false;
     }
 
@@ -313,7 +313,7 @@ bool JvmHost::bootstrap(JNIEnv* env, const std::string& baseDir, std::string& er
         callbackMids_[static_cast<std::size_t>(i)] = env->GetStaticMethodID(events_, gen::kCallbacks[i].name, gen::kCallbacks[i].signature);
         if (!callbackMids_[static_cast<std::size_t>(i)]) {
             jni::checkAndLogException(env, gen::kCallbacks[i].name);
-            error = std::string("tsjava-runtime.jar does not match this plugin version (callback ") + gen::kCallbacks[i].name + ")";
+            error = std::string("ts3jbridge-runtime.jar does not match this plugin version (callback ") + gen::kCallbacks[i].name + ")";
             return false;
         }
     }
@@ -327,14 +327,14 @@ bool JvmHost::bootstrap(JNIEnv* env, const std::string& baseDir, std::string& er
     midExceptionCtor_ = env->GetMethodID(exception_, "<init>", "(ILjava/lang/String;Ljava/lang/String;)V");
     if (!startId || !midShutdown_ || !midProcessCommand_ || !midMenuItems_ || !midHotkeys_ || !midInfoData_ || !midExceptionCtor_) {
         jni::checkAndLogException(env, "bootstrap");
-        error = "tsjava-runtime.jar does not match this plugin version";
+        error = "ts3jbridge-runtime.jar does not match this plugin version";
         return false;
     }
 
-    jboolean started = env->CallStaticBooleanMethod(bootstrap_, startId, jni::newString(env, baseDir), jni::newString(env, TSJAVA_PLATFORM),
-                                                    jni::newString(env, TSJAVA_VERSION));
+    jboolean started = env->CallStaticBooleanMethod(bootstrap_, startId, jni::newString(env, baseDir), jni::newString(env, TS3JBRIDGE_PLATFORM),
+                                                    jni::newString(env, TS3JBRIDGE_VERSION));
     if (jni::checkAndLogException(env, "Bootstrap.start") || !started) {
-        error = "The Java runtime failed to start (see tsjava/logs/latest.log)";
+        error = "The Java runtime failed to start (see ts3jbridge/logs/latest.log)";
         return false;
     }
     return true;
@@ -459,4 +459,4 @@ std::string JvmHost::infoData(std::uint64_t sch, std::uint64_t id, int type) {
     return callForText(midInfoData_, "infoData", nullptr, args);
 }
 
-}  // namespace tsjava
+}  // namespace ts3jbridge

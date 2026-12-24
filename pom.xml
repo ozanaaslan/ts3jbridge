@@ -4,12 +4,12 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
 
-    <groupId>dev.tsjava</groupId>
-    <artifactId>tsjava-parent</artifactId>
+    <groupId>com.github.ozanaaslan</groupId>
+    <artifactId>ts3jbridge-parent</artifactId>
     <version>0.1.0-SNAPSHOT</version>
     <packaging>pom</packaging>
 
-    <name>TSJava</name>
+    <name>ts3jbridge</name>
     <description>Java module bridge for the TeamSpeak 3 client</description>
 
     <licenses>
@@ -20,24 +20,14 @@
     </licenses>
 
     <modules>
-        <module>tsjava-codegen</module>
-        <module>tsjava-api</module>
-        <module>tsjava-runtime</module>
-        <module>tsjava-qt</module>
-        <module>tsjava-js</module>
-        <module>tsjava-example-module</module>
-        <module>tsjava-noise-cancelling</module>
-        <module>tsjava-spotify</module>
-        <module>tsjava-soundboard</module>
-        <module>tsjava-recorder</module>
-        <module>tsjava-subtitles</module>
-        <module>tsjava-direct</module>
-        <module>tsjava-files</module>
-        <module>tsjava-chat</module>
-        <module>tsjava-whiteboard</module>
-        <module>tsjava-video</module>
-        <module>tsjava-effects</module>
-        <module>tsjava-voice-changer</module>
+        <module>ts3jbridge-codegen</module>
+        <module>ts3jbridge-sdk</module>
+        <module>ts3jbridge-runtime</module>
+        <module>ts3jbridge-qt</module>
+        <module>ts3jbridge-js</module>
+        <module>examples/java-starter</module>
+        <module>examples/java-showcase</module>
+        <module>examples/effects</module>
     </modules>
 
     <properties>
@@ -53,18 +43,18 @@
     <dependencyManagement>
         <dependencies>
             <dependency>
-                <groupId>dev.tsjava</groupId>
-                <artifactId>tsjava-api</artifactId>
+                <groupId>com.github.ozanaaslan</groupId>
+                <artifactId>ts3jbridge-sdk</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
-                <groupId>dev.tsjava</groupId>
-                <artifactId>tsjava-runtime</artifactId>
+                <groupId>com.github.ozanaaslan</groupId>
+                <artifactId>ts3jbridge-runtime</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
-                <groupId>dev.tsjava</groupId>
-                <artifactId>tsjava-example-module</artifactId>
+                <groupId>com.github.ozanaaslan</groupId>
+                <artifactId>ts3jbridge-java-showcase</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
@@ -115,7 +105,7 @@
                     <artifactId>maven-antrun-plugin</artifactId>
                     <version>3.1.0</version>
                 </plugin>
-                <!-- Modules that declare this plugin compile src/generated/java (output of tsjava-codegen). -->
+                <!-- Modules that declare this plugin compile src/generated/java (output of ts3jbridge-codegen). -->
                 <plugin>
                     <groupId>org.codehaus.mojo</groupId>
                     <artifactId>build-helper-maven-plugin</artifactId>
@@ -147,7 +137,7 @@
         <profile>
             <id>dist</id>
             <modules>
-                <module>tsjava-dist</module>
+                <module>ts3jbridge-dist</module>
             </modules>
         </profile>
     </profiles>

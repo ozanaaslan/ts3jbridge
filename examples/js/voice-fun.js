@@ -1,6 +1,6 @@
 // @name        Voice Fun
 // @version     1.0.0
-// @author      TSJava
+// @author      ts3jbridge
 // @description Voice effects and 3D sound. Nothing happens until you use one of the commands.
 // @autostart   false
 

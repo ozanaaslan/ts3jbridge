@@ -6,7 +6,7 @@
 
 #include "platform/platform.hpp"
 
-namespace tsjava::log {
+namespace ts3jbridge::log {
 
 namespace {
 std::mutex g_mutex;
@@ -52,8 +52,8 @@ void write(Level level, const std::string& message) {
     if (g_sink) {
         g_sink(level, message);
     } else if (!g_file) {
-        std::fprintf(stderr, "[tsjava] [%s] %s\n", levelName(level), message.c_str());
+        std::fprintf(stderr, "[ts3jbridge] [%s] %s\n", levelName(level), message.c_str());
     }
 }
 
-}  // namespace tsjava::log
+}  // namespace ts3jbridge::log

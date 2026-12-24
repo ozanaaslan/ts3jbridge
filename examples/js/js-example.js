@@ -1,6 +1,6 @@
 // @name        JavaScript Example
 // @version     1.0.0
-// @author      TSJava
+// @author      ts3jbridge
 // @description A whole module in one file. Edit it, then press Reload in the module manager.
 // @autostart   false
 

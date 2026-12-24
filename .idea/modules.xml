@@ -2,7 +2,7 @@
 <project version="4">
   <component name="ProjectModuleManager">
     <modules>
-      <module fileurl="file://$PROJECT_DIR$/.idea/teamspeakjavamodulebridge.iml" filepath="$PROJECT_DIR$/.idea/teamspeakjavamodulebridge.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/ts3jbridge.iml" filepath="$PROJECT_DIR$/.idea/ts3jbridge.iml" />
     </modules>
   </component>
 </project>

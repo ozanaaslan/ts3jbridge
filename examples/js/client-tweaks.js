@@ -1,6 +1,6 @@
 // @name        Client Tweaks
 // @version     1.0.0
-// @author      TSJava
+// @author      ts3jbridge
 // @description Changes the client itself. Nothing happens until you use one of the commands.
 // @autostart   false
 

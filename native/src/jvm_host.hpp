@@ -8,11 +8,11 @@
 #include <string>
 #include <vector>
 
-namespace tsjava {
+namespace ts3jbridge {
 
 class CallbackCall;
 
-// Owns the embedded JVM and the isolated class loader running tsjava-runtime.
+// Owns the embedded JVM and the isolated class loader running ts3jbridge-runtime.
 //
 // Lifecycle notes:
 //  * A JVM can be created only once per process and never unloaded. When
@@ -21,17 +21,17 @@ class CallbackCall;
 //  * If another plugin already started a JVM, that JVM is shared.
 class JvmHost {
 public:
-    static constexpr const char* kBootstrapClass = "dev.tsjava.runtime.Bootstrap";
-    static constexpr const char* kCallbacksClass = "dev.tsjava.runtime.internal.NativeCallbacks";
-    static constexpr const char* kEventsClass = "dev.tsjava.runtime.internal.NativeEvents";
-    static constexpr const char* kBridgeClass = "dev.tsjava.runtime.internal.NativeBridge";
-    static constexpr const char* kFunctionsClass = "dev.tsjava.runtime.internal.NativeFunctions";
-    static constexpr const char* kExceptionClass = "dev.tsjava.api.sdk.TeamSpeakException";
+    static constexpr const char* kBootstrapClass = "com.github.ozanaaslan.ts3jbridge.runtime.Bootstrap";
+    static constexpr const char* kCallbacksClass = "com.github.ozanaaslan.ts3jbridge.runtime.internal.NativeCallbacks";
+    static constexpr const char* kEventsClass = "com.github.ozanaaslan.ts3jbridge.runtime.internal.NativeEvents";
+    static constexpr const char* kBridgeClass = "com.github.ozanaaslan.ts3jbridge.runtime.internal.NativeBridge";
+    static constexpr const char* kFunctionsClass = "com.github.ozanaaslan.ts3jbridge.runtime.internal.NativeFunctions";
+    static constexpr const char* kExceptionClass = "com.github.ozanaaslan.ts3jbridge.api.sdk.TeamSpeakException";
 
     // The host of the running plugin instance (nullptr while stopped).
     static JvmHost* active();
 
-    // baseDir: the plugin's data folder (".../plugins/tsjava").
+    // baseDir: the plugin's data folder (".../plugins/ts3jbridge").
     bool start(const std::string& baseDir, std::string& error);
     void stop();
 
@@ -93,4 +93,4 @@ private:
     std::atomic<int> inFlight_{0};
 };
 
-}  // namespace tsjava
+}  // namespace ts3jbridge

@@ -73,7 +73,7 @@ window.LEVELS = [
   text: "Larger modules are written in Java. The ideas stay the same: when the module is enabled, it signs up for events.",
   code: 'public final class Greeter extends {{0}} {\n    @Override\n    public void {{1}}() {\n        events().registerListener(this);\n    }\n\n    @{{2}}\n    public void joined(ClientJoinedEvent e) {\n        e.client().sendMessage("Welcome!");\n    }\n}',
   gaps: [[["Module"], ["Event", "Event is the base class of events."]],
-         [["onEnable"], ["onDisable", "That runs when the module is switched off."], ["main", "TSJava starts modules, not a main method."]],
+         [["onEnable"], ["onDisable", "That runs when the module is switched off."], ["main", "ts3jbridge starts modules, not a main method."]],
          [["Subscribe"], ["Override", "There is no method here that you override."]]],
   result: [["sys", "Anna joins the server"], ["you", "Welcome!"]],
   learned: "In Java, values have parentheses: <code>e.client()</code>." },

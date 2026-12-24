@@ -1,0 +1,11 @@
+{
+  "id": "example",
+  "name": "Example Module",
+  "version": "${project.version}",
+  "main": "com.github.ozanaaslan.ts3jbridge.example.ExampleModule",
+  "description": "Shows menus, buttons, panels and events. Adds visible things all over the client.",
+  "autostart": false,
+  "authors": ["ts3jbridge"],
+  "depends": [],
+  "softDepends": []
+}

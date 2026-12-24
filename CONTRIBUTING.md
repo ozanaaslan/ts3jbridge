@@ -3,7 +3,7 @@
 Ideas, bug reports and pull requests are welcome.
 
 **Reporting a bug:** say what you did, what happened, and which system and TeamSpeak version you use. Add the
-matching lines of `tsjava/logs/latest.log`. Look through them first: logs can contain names, chat messages and
+matching lines of `ts3jbridge/logs/latest.log`. Look through them first: logs can contain names, chat messages and
 server names.
 
 **Security problems:** please do not open a public issue. Use "Report a vulnerability" on the repository's

@@ -3,7 +3,7 @@ name: docs
 on:
   push:
     branches: [main]
-    paths: ["docs/**", "tsjava-api/src/**", ".github/workflows/docs.yml"]
+    paths: ["docs/**", "ts3jbridge-sdk/src/**", ".github/workflows/docs.yml"]
   workflow_dispatch:
 
 permissions:

@@ -2,7 +2,7 @@
 // function table, and drives it through a typical session:
 //   init -> commands -> events -> shutdown -> init again (re-enable) -> shutdown
 //
-// Usage: tsjava_harness <path to tsjava_<platform> library>
+// Usage: ts3jbridge_harness <path to ts3jbridge_<platform> library>
 // Exit code 0 = every step behaved.
 
 #include <atomic>
@@ -208,16 +208,16 @@ bool runSession(const char* path, int round) {
         command(1, "list");
         check(g_printed.find("DISABLED") != std::string::npos && g_printed.find("ENABLED") == std::string::npos, "examples do not start by themselves");
         for (const char* id : examples) check(commandAnswered(std::string("enable ") + id, std::string("ENABLED[/color] [b]") + id), "example can be enabled");
-        check(commandAnswered("reload", "[b]Modules ("), "/tsjava reload answers when it is done");
+        check(commandAnswered("reload", "[b]Modules ("), "/ts3jbridge reload answers when it is done");
     }
     g_printed.clear();
-    check(command(1, "list") == 0, "/tsjava list handled");
+    check(command(1, "list") == 0, "/ts3jbridge list handled");
     check(g_printed.find("DISABLED") == std::string::npos, "enabled examples stay enabled");
     check(g_printed.find("ENABLED") != std::string::npos && g_printed.find("example") != std::string::npos, "example module is ENABLED");
     check(g_printed.find("js-example") != std::string::npos && g_printed.find("FAILED") == std::string::npos, "JavaScript module is loaded, none failed");
     g_printed.clear();
     command(1, "diag");
-    check(g_printed.find("Java: ") != std::string::npos, "/tsjava diag reports Java");
+    check(g_printed.find("Java: ") != std::string::npos, "/ts3jbridge diag reports Java");
     check(g_printed.find("3.6.2 [harness]") != std::string::npos, "client lib version via native call");
     g_printed.clear();
     connect(1, STATUS_CONNECTION_ESTABLISHED, 0);

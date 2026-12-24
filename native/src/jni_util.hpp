@@ -4,7 +4,7 @@
 
 #include <string>
 
-namespace tsjava::jni {
+namespace ts3jbridge::jni {
 
 // Caches String/Charset references. Call once after the JVM is available.
 bool init(JNIEnv* env);
@@ -27,4 +27,4 @@ std::string toStdString(JNIEnv* env, jstring str);
 // If an exception is pending: clears it, logs it with context, returns true.
 bool checkAndLogException(JNIEnv* env, const char* where);
 
-}  // namespace tsjava::jni
+}  // namespace ts3jbridge::jni

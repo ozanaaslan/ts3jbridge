@@ -13,7 +13,7 @@
 #include "jni_util.hpp"
 #include "ts3.hpp"
 
-namespace tsjava {
+namespace ts3jbridge {
 
 // RAII guard around one callback into Java (see JvmHost):
 //  * skipped when the runtime is not running, or for an opt-in (gated)
@@ -43,9 +43,9 @@ private:
     bool counted_ = false;
 };
 
-}  // namespace tsjava
+}  // namespace ts3jbridge
 
-namespace tsjava::gen {
+namespace ts3jbridge::gen {
 
 struct CallbackSpec {
     const char* name;       // method of NativeEvents
@@ -62,7 +62,7 @@ extern const int kFunctionNativeCount;
 // Size of caller-allocated output buffers (char* result, size_t maxLen).
 constexpr std::size_t kBufferSize = 64 * 1024;
 
-// Throws dev.tsjava.api.sdk.TeamSpeakException.
+// Throws com.github.ozanaaslan.ts3jbridge.api.sdk.TeamSpeakException.
 void throwError(JNIEnv* env, unsigned int error, const char* function);
 
 // ---- inputs ----------------------------------------------------------
@@ -169,4 +169,4 @@ void setHolder(JNIEnv* env, jobjectArray holder, jobject value);
 jshortArray copyShorts(JNIEnv* env, const short* values, jsize count);
 jintArray copyUInts(JNIEnv* env, const unsigned int* values, int count);
 
-}  // namespace tsjava::gen
+}  // namespace ts3jbridge::gen

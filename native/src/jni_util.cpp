@@ -4,7 +4,7 @@
 
 #include "log.hpp"
 
-namespace tsjava::jni {
+namespace ts3jbridge::jni {
 
 namespace {
 jclass g_stringClass = nullptr;
@@ -109,4 +109,4 @@ bool checkAndLogException(JNIEnv* env, const char* where) {
     return true;
 }
 
-}  // namespace tsjava::jni
+}  // namespace ts3jbridge::jni

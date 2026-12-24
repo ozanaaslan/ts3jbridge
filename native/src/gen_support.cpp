@@ -2,7 +2,7 @@
 
 #include "jvm_host.hpp"
 
-namespace tsjava::gen {
+namespace ts3jbridge::gen {
 
 void throwError(JNIEnv* env, unsigned int error, const char* function) {
     std::string message;
@@ -182,4 +182,4 @@ jintArray copyUInts(JNIEnv* env, const unsigned int* values, int count) {
     return array;
 }
 
-}  // namespace tsjava::gen
+}  // namespace ts3jbridge::gen

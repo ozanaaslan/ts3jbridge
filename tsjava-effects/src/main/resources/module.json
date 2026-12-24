@@ -1,8 +1,0 @@
-{
-  "id": "effects",
-  "name": "Effects",
-  "version": "${project.version}",
-  "main": "dev.tsjava.effects.EffectsModule",
-  "description": "Effect chains for your microphone and the voices of others, in the manner of Easy Effects: 17 effects from noise gate and ten-band equalizer to pitch, echo and reverb, with spectrum and presets. Open it with the button in the toolbar.",
-  "authors": ["tsjava"]
-}

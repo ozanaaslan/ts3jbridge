@@ -1,7 +1,7 @@
 # Builds the plugin or its modules and copies them into TeamSpeak. CLion's run configurations (.run) use it.
 #
-#   tools\dev.ps1 modules all          every module (without the example)
-#   tools\dev.ps1 modules video,direct only these
+#   tools\dev.ps1 modules all          the larger example (effects)
+#   tools\dev.ps1 modules effects,java-showcase only these
 #   tools\dev.ps1 scripts              the JavaScript modules of examples\js
 #   tools\dev.ps1 plugin               the plugin itself: native part, runtime, API, Qt and documentation
 #   tools\dev.ps1 everything           plugin and modules
@@ -84,24 +84,24 @@ function Copy-Checked([string]$from, [string]$folder) {
 }
 
 function Copy-Plugin {
-    $stage = "$root\tsjava-dist\target\stage\plugins"
-    $home_ = "$Target\tsjava"
+    $stage = "$root\ts3jbridge-dist\target\stage\plugins"
+    $home_ = "$Target\ts3jbridge"
     New-Item -ItemType Directory -Force $home_ | Out-Null
     # lib belongs to the plugin alone, and an old version of a library must not stay next to a new one.
-    robocopy "$stage\tsjava\lib" "$home_\lib" /MIR /NJH /NJS /NDL /NP /NFL | Out-Null
+    robocopy "$stage\ts3jbridge\lib" "$home_\lib" /MIR /NJH /NJS /NDL /NP /NFL | Out-Null
     if ($LASTEXITCODE -ge 8) { Stop-With 'The libraries could not be copied.' }
-    foreach ($folder in 'docs', 'licenses') { Copy-Item "$stage\tsjava\$folder" $home_ -Recurse -Force }
-    Copy-Item "$stage\tsjava\preview.cmd" $home_ -Force
+    foreach ($folder in 'docs', 'licenses') { Copy-Item "$stage\ts3jbridge\$folder" $home_ -Recurse -Force }
+    Copy-Item "$stage\ts3jbridge\preview.cmd" $home_ -Force
     # Never touched if they are there: the settings, the modules, jvm.options and the Java runtime (large, rarely changes).
-    if (-not (Test-Path "$home_\jvm.options")) { Copy-Item "$stage\tsjava\jvm.options" $home_ }
-    if (-not (Test-Path "$home_\jre-win64\bin\java.exe")) { Copy-Item "$stage\tsjava\jre-win64" $home_ -Recurse -Force }
+    if (-not (Test-Path "$home_\jvm.options")) { Copy-Item "$stage\ts3jbridge\jvm.options" $home_ }
+    if (-not (Test-Path "$home_\jre-win64\bin\java.exe")) { Copy-Item "$stage\ts3jbridge\jre-win64" $home_ -Recurse -Force }
     Write-Host '  copied libraries and documentation'
-    Copy-Checked "$stage\tsjava_win64.dll" $Target
+    Copy-Checked "$stage\ts3jbridge_win64.dll" $Target
 }
 
-$modules = Get-ChildItem "$root\tsjava-*\src\main\resources\module.json" -ErrorAction SilentlyContinue |
-    ForEach-Object { $_.FullName.Substring($root.Length + 1).Split('\')[0] -replace '^tsjava-', '' } | Sort-Object -Unique
-$chosen = if ($Names -eq 'all') { $modules | Where-Object { $_ -ne 'example-module' } } else { $Names.Split(',') | ForEach-Object { $_.Trim() } }
+$modules = Get-ChildItem "$root\examples\*\src\main\resources\module.json" -ErrorAction SilentlyContinue |
+    ForEach-Object { $_.FullName.Substring($root.Length + 1).Split('\')[1] } | Sort-Object -Unique
+$chosen = if ($Names -eq 'all') { $modules | Where-Object { $_ -notlike 'java-*' } } else { $Names.Split(',') | ForEach-Object { $_.Trim() } }
 foreach ($m in $chosen) { if ($modules -notcontains $m) { Stop-With "There is no module '$m'. There are: $($modules -join ', ')" } }
 
 $start = Get-Date
@@ -109,14 +109,13 @@ Assert-Closed
 switch ($What) {
     'scripts' { }
     'modules' {
-        if (-not (Test-Path "$root\build\out")) { Invoke-Native } # some modules contain small native programs
         Write-Host "Building $($chosen -join ', ')"
-        Invoke-Maven @('package', '-DskipTests', '-pl', (($chosen | ForEach-Object { "tsjava-$_" }) -join ','), '-am')
+        Invoke-Maven @('package', '-DskipTests', '-pl', (($chosen | ForEach-Object { "examples/$_" }) -join ','), '-am')
     }
     'plugin' {
         Invoke-Native
         Write-Host 'Building the plugin'
-        Invoke-Maven @('package', '-DskipTests', '-Pdist', '-pl', 'tsjava-dist', '-am')
+        Invoke-Maven @('package', '-DskipTests', '-Pdist', '-pl', 'ts3jbridge-dist', '-am')
     }
     'everything' {
         Invoke-Native
@@ -127,15 +126,15 @@ switch ($What) {
         Invoke-Native
         Write-Host 'Building everything and running all tests, this takes a few minutes'
         Invoke-Maven @('package', '-Pdist')
-        Invoke-Tool "$root\build\out\tsjava_harness.exe" @("$root\tsjava-dist\target\stage\plugins\tsjava_win64.dll")
+        Invoke-Tool "$root\build\out\ts3jbridge_harness.exe" @("$root\ts3jbridge-dist\target\stage\plugins\ts3jbridge_win64.dll")
     }
 }
 if ($copies) {
     Assert-Closed # it may have been started in the meantime
     Write-Host "Copying to $Target"
     if ($What -in 'plugin', 'everything') { Copy-Plugin }
-    if ($What -in 'modules', 'everything') { foreach ($m in $chosen) { Copy-Checked "$root\tsjava-$m\target\$m.jar" "$Target\tsjava\modules" } }
-    if ($What -eq 'scripts') { foreach ($f in Get-ChildItem "$root\examples\js\*.js") { Copy-Checked $f.FullName "$Target\tsjava\modules" } }
+    if ($What -in 'modules', 'everything') { foreach ($m in $chosen) { foreach ($jar in Get-ChildItem "$root\examples\$m\target\*.jar") { Copy-Checked $jar.FullName "$Target\ts3jbridge\modules" } } }
+    if ($What -eq 'scripts') { foreach ($f in Get-ChildItem "$root\examples\js\*.js") { Copy-Checked $f.FullName "$Target\ts3jbridge\modules" } }
 }
 Write-Host ''
 Write-Host ("Done in {0:n0} s.{1}" -f ((Get-Date) - $start).TotalSeconds, $(if ($copies) { ' You can start TeamSpeak now.' })) -ForegroundColor Green

@@ -1,6 +1,6 @@
 // @name        Widgets
 // @version     1.0.0
-// @author      TSJava
+// @author      ts3jbridge
 // @description Small panels in the info area. Move and hide them with Plugins > Edit widgets.
 // @autostart   false
 

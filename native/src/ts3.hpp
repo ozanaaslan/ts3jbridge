@@ -12,9 +12,9 @@
 #include "teamspeak/public_rare_definitions.h"
 #include "ts3_functions.h"
 
-namespace tsjava {
+namespace ts3jbridge {
 
 // Function table handed to the plugin by the client (ts3plugin_setFunctionPointers).
 const TS3Functions& ts3();
 
-}  // namespace tsjava
+}  // namespace ts3jbridge
