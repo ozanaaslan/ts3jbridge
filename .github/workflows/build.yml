@@ -21,12 +21,10 @@ jobs:
           - os: ubuntu-22.04          # older glibc = works on more distributions
             platform: linux_amd64
             java-arch: x64
-          - os: macos-14
+          - os: macos-15-intel
             platform: mac
-            # The native plugin is universal (x86_64 + arm64). The bundled JRE
-            # must match the CPU architecture the TS3 client runs as; the
-            # x64 JDK runs under Rosetta on the arm64 runner and its jlink
-            # produces an x64 runtime.
+            # TeamSpeak 3 for Mac exists only for Intel. The test program and the
+            # bundled Java have to run as x64 too, so this needs an Intel runner.
             java-arch: x64
     runs-on: ${{ matrix.os }}
 
