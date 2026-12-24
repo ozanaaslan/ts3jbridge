@@ -48,7 +48,7 @@ And if you need the full power one day, the complete plugin SDK is still there, 
 |---|---|
 | **Windows** | In use with TeamSpeak 3.6.2, so far under its earlier name |
 | **Linux** | Starts and works in TeamSpeak 3.6.2 on Ubuntu 24.04, not yet tried on a server with other people |
-| **macOS** | Prepared, but nobody has tried it in a real client yet. Reports are welcome |
+| **macOS** | For Intel and Apple chips (with Rosetta, like TeamSpeak 3 itself). Prepared, but nobody has tried it in a real client yet. Reports are welcome |
 
 1. Download the `.ts3_plugin` file for your system from the [releases](../../releases). Java is included.
 2. Close TeamSpeak and double-click the file.

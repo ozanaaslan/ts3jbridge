@@ -99,6 +99,40 @@ jobs:
           path: ts3jbridge-dist/target/stage/
           if-no-files-found: error
 
+      - name: Upload the test program for the Apple chip test
+        if: matrix.platform == 'mac'
+        uses: actions/upload-artifact@v4
+        with:
+          name: harness-mac
+          path: build/out/ts3jbridge_harness
+          if-no-files-found: error
+
+  mac-apple-chip:
+    # TeamSpeak 3 runs under Rosetta on Macs with Apple chips. The plugin and its Java run inside it, so the
+    # same package has to work there.
+    name: mac on an Apple chip (Rosetta)
+    needs: build
+    runs-on: macos-15
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: stage-mac
+          path: stage
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: harness-mac
+          path: harness
+
+      - name: Check the plugin like TeamSpeak loads it
+        run: |
+          test "$(uname -m)" = arm64
+          arch -x86_64 /usr/bin/true || { echo "::error::Rosetta is missing on this runner"; exit 1; }
+          # artifact upload drops permissions
+          chmod a+x harness/ts3jbridge_harness stage/plugins/ts3jbridge/jre-mac/bin/* || true
+          chmod a+x stage/plugins/ts3jbridge/jre-mac/lib/jspawnhelper || true
+          arch -x86_64 harness/ts3jbridge_harness stage/plugins/ts3jbridge_mac.dylib
+
   all-platforms:
     name: all-platform package
     needs: build
@@ -129,7 +163,7 @@ jobs:
   release:
     name: draft release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [build, all-platforms]
+    needs: [build, mac-apple-chip, all-platforms]
     runs-on: ubuntu-latest
     permissions:
       contents: write
