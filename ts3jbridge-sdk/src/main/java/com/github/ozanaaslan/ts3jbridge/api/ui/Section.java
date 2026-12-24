@@ -12,7 +12,10 @@ public enum Section {
     CHAT_TABS(false),
     /** The chat input line. */
     CHAT_INPUT(false),
-    /** The area with the server tabs (channel tree and info panel), part of the main vertical splitter. */
+    /**
+     * The area with the server tabs (channel tree and info panel), part of the main vertical splitter.
+     * {@link Placement#TAB} adds a tab next to the servers. While it is in front, no server is the current one.
+     */
     SERVER_TABS(false),
     /** The channel tree of each server tab. */
     CHANNEL_TREE(true),

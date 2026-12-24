@@ -119,6 +119,12 @@ public final class SwingUiProvider implements UiProvider {
         }
 
         @Override
+        public com.github.ozanaaslan.ts3jbridge.api.ui.ServerPage serverPage(String title) {
+            warnOnce(owner, logger, "Tabs next to the servers");
+            return NoOp.SERVER_PAGE;
+        }
+
+        @Override
         public MenuRef speakerMenu() {
             warnOnce(owner, logger, "The speaker menu");
             return NoOp.MENU;
@@ -209,6 +215,16 @@ public final class SwingUiProvider implements UiProvider {
         @Override
         public CompletableFuture<String> describe() {
             return CompletableFuture.completedFuture("TeamSpeak UI not available: " + reason);
+        }
+
+        @Override
+        public Subscription onConnect(String scheme, java.util.function.Consumer<com.github.ozanaaslan.ts3jbridge.api.ui.ConnectRequest> handler) {
+            return () -> {};
+        }
+
+        @Override
+        public Subscription onLink(String scheme, java.util.function.Consumer<com.github.ozanaaslan.ts3jbridge.api.ui.LinkClick> handler) {
+            return () -> {};
         }
 
         @Override

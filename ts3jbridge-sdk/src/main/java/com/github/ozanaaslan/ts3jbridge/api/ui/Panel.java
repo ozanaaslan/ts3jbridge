@@ -7,7 +7,7 @@ public interface Panel {
 
     Panel setVisible(boolean visible);
 
-    /** Brings a window or dock to the front and shows it. */
+    /** Brings a window, dock or tab to the front and shows it. */
     Panel show();
 
     /** Throws the content away and builds it anew in the same place, for example when it was not drawn properly. */

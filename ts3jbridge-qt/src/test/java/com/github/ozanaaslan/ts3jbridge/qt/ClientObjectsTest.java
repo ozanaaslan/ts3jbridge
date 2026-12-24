@@ -65,6 +65,8 @@ class ClientObjectsTest {
     private static QLineEdit line;
     private static QLabel label;
     private static QTreeView tree;
+    private static io.qt.widgets.QTabWidget servers;
+    private static io.qt.widgets.QTextEdit input;
     private static final int[] clicks = new int[1];
 
     private ClientObjects objects;
@@ -104,6 +106,19 @@ class ClientObjectsTest {
         for (QWidget w : List.of(button, line, label, tree)) {
             layout.addWidget(w);
         }
+        servers = new io.qt.widgets.QTabWidget();
+        servers.setObjectName("ServerViewManager");
+        servers.addTab(new QWidget(), "Server");
+        QWidget below = new QWidget();
+        QVBoxLayout belowLayout = new QVBoxLayout(below);
+        io.qt.widgets.QTabWidget chats = new io.qt.widgets.QTabWidget();
+        chats.setObjectName("ChatTabWidget");
+        input = new io.qt.widgets.QTextEdit();
+        input.setObjectName("ChatLineEdit");
+        belowLayout.addWidget(chats);
+        belowLayout.addWidget(input);
+        layout.addWidget(servers);
+        layout.addWidget(below);
         window.setCentralWidget(content);
         io.qt.widgets.QToolBar bar = window.addToolBar("Main");
         bar.addAction("Abwesend").setCheckable(true); // a client in another language: found by its place
@@ -472,5 +487,76 @@ class ClientObjectsTest {
         assertEquals(1, closed[0]);
         window.removeDockWidget(dock);
         dock.dispose();
+    }
+
+    private static void press(QWidget on, io.qt.core.Qt.MouseButton which, io.qt.core.QPoint at) {
+        for (io.qt.core.QEvent.Type type : List.of(io.qt.core.QEvent.Type.MouseButtonPress, io.qt.core.QEvent.Type.MouseButtonRelease)) {
+            QCoreApplication.sendEvent(on, new io.qt.gui.QMouseEvent(type, new io.qt.core.QPointF(at), new io.qt.core.QPointF(on.mapToGlobal(at)), which,
+                    new Qt.MouseButtons(which), new Qt.KeyboardModifiers()));
+        }
+    }
+
+    private static void enter(String text) {
+        input.setPlainText(text);
+        QCoreApplication.sendEvent(input, new io.qt.gui.QKeyEvent(io.qt.core.QEvent.Type.KeyPress, Qt.Key.Key_Return.value(), new Qt.KeyboardModifiers(), "\r"));
+    }
+
+    @Test
+    void aTabLikeAServer() throws Exception {
+        List<String> got = new ArrayList<>();
+        com.github.ozanaaslan.ts3jbridge.api.ui.ServerPage page = provider.forOwner("module", LOGGER).serverPage("R&D").show()
+                .onSend((chat, s) -> got.add("send " + chat + s)).onMuteButton(s -> got.add("mute " + s)).onClose(() -> got.add("close")).onMenu(id -> List.of());
+        page.setRows(List.of(new com.github.ozanaaslan.ts3jbridge.api.ui.ServerPage.Row("s", 0, com.github.ozanaaslan.ts3jbridge.api.ui.ServerPage.Icon.SERVER, "Root", false, java.util.Map.of("Since", "<now>")),
+                new com.github.ozanaaslan.ts3jbridge.api.ui.ServerPage.Row("c", 1, com.github.ozanaaslan.ts3jbridge.api.ui.ServerPage.Icon.CHANNEL, "Talk", false, java.util.Map.of()),
+                new com.github.ozanaaslan.ts3jbridge.api.ui.ServerPage.Row("me", 2, com.github.ozanaaslan.ts3jbridge.api.ui.ServerPage.Icon.SILENT, "Nova", true, java.util.Map.of())));
+        page.message("Ben", false, "<b>x</b> https://a.example/?q=1&b").setMuted(true, false);
+        pump(() -> servers.count() == 2 && servers.currentIndex() == 1);
+        io.qt.widgets.QTreeWidget rows = servers.findChild(io.qt.widgets.QTreeWidget.class, "ServerTreeView");
+        pump(() -> rows.topLevelItemCount() == 1 && rows.topLevelItem(0).child(0).child(0).text(0).equals("Nova"));
+        io.qt.widgets.QTextBrowser info = servers.findChild(io.qt.widgets.QTextBrowser.class, "InfoFrame");
+        assertTrue(info.toPlainText().contains("<now>"), info.toPlainText());
+        io.qt.widgets.QTextBrowser log = window.findChild(io.qt.widgets.QTextBrowser.class, "ChatTab");
+        pump(() -> log.toPlainText().contains("\"Ben\": <b>x</b> https://a.example/?q=1&b") && log.isVisible());
+        assertEquals("R&&D", servers.tabText(1));
+
+        io.qt.widgets.QToolBar bar = window.findChild(io.qt.widgets.QToolBar.class);
+        QWidget mic = bar.widgetForAction(bar.actions().get(2));
+        pump(() -> ((io.qt.widgets.QToolButton) mic).isChecked());
+        press(mic, Qt.MouseButton.LeftButton, mic.rect().center());
+        assertFalse(bar.actions().get(2).isChecked()); // TeamSpeak's own stays as it is
+        press(servers.tabBar(), Qt.MouseButton.MiddleButton, servers.tabBar().tabRect(1).center());
+        enter("hello");
+        assertEquals(List.of("mute false", "close", "send hello"), got);
+        assertEquals("", input.toPlainText());
+
+        // more tabs in the chat
+        page.onChat(id -> got.add("front " + id)).openChat("channel", com.github.ozanaaslan.ts3jbridge.api.ui.ServerPage.Icon.CHANNEL, "Talk", true)
+                .openChat("p1", com.github.ozanaaslan.ts3jbridge.api.ui.ServerPage.Icon.SILENT, "Ben", false).message("p1", "Ben", false, "psst");
+        io.qt.widgets.QTabWidget chatTabs = (io.qt.widgets.QTabWidget) log.parentWidget().parentWidget();
+        pump(() -> chatTabs.count() == 3 && chatTabs.currentIndex() == 1 && ((io.qt.widgets.QTextBrowser) chatTabs.widget(2)).toPlainText().contains("psst"));
+        assertFalse(log.toPlainText().contains("psst"));
+        assertTrue(chatTabs.tabBar().tabTextColor(2).isValid()); // something new there
+        enter("in the channel");
+        page.event(com.github.ozanaaslan.ts3jbridge.api.ui.ServerPage.Tone.BAD, "No right");
+        pump(() -> log.toPlainText().contains("No right") && ((io.qt.widgets.QTextBrowser) chatTabs.widget(1)).toPlainText().contains("No right"));
+        page.openChat("p1", com.github.ozanaaslan.ts3jbridge.api.ui.ServerPage.Icon.SILENT, "Benny", true);
+        pump(() -> chatTabs.currentIndex() == 2 && chatTabs.tabText(2).equals("Benny") && !chatTabs.tabBar().tabTextColor(2).isValid());
+        chatTabs.tabCloseRequested.emit(2);
+        pump(() -> chatTabs.count() == 2);
+        chatTabs.setCurrentIndex(0);
+        assertEquals(List.of("front channel", "send channelin the channel", "front p1", "front channel", "front "), got.subList(3, got.size()));
+        got.subList(3, got.size()).clear();
+
+        servers.setCurrentIndex(0);
+        assertFalse(log.isVisible());
+        assertFalse(((io.qt.widgets.QToolButton) mic).isChecked());
+        enter("for the server");
+        press(mic, Qt.MouseButton.LeftButton, mic.rect().center());
+        assertTrue(bar.actions().get(2).isChecked());
+        bar.actions().get(2).setChecked(false);
+        assertEquals(3, got.size());
+        page.remove();
+        pump(() -> servers.count() == 1);
+        assertEquals(List.of(), LOG);
     }
 }

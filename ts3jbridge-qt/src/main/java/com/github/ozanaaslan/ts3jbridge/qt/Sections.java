@@ -51,7 +51,7 @@ final class Sections {
         if (manager != null) {
             for (int i = 0; i < manager.count(); i++) {
                 QWidget page = manager.widget(i);
-                if (page != null) {
+                if (page != null && page.property("scHandlerID") != null) { // not the tab of a module
                     out.add(page);
                 }
             }
@@ -118,6 +118,19 @@ final class Sections {
                 return nextTo(named(main, "ChatLineEdit"), placement, factory);
             }
             case SERVER_TABS -> {
+                QTabWidget tabs = placement == Placement.TAB ? serverViewManager(main) : null;
+                if (tabs != null) {
+                    QWidget host = factory.apply(tabs);
+                    tabs.addTab(host, title);
+                    tabs.tabBar().show(); // TeamSpeak hides it while there is only one server
+                    return new Placed(host, () -> {
+                        int i = QtUiProvider.alive(tabs) ? tabs.indexOf(host) : -1;
+                        if (i >= 0) {
+                            tabs.removeTab(i);
+                            tabs.tabBar().setVisible(tabs.count() > 1);
+                        }
+                    });
+                }
                 return nextTo(named(main, "MainWindowServerTabsWidget"), placement, factory);
             }
             case CHANNEL_TREE -> {

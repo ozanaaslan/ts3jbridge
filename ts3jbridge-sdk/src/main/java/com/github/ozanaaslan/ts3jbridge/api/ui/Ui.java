@@ -77,6 +77,21 @@ public interface Ui {
     /** The chat below the channels: its tabs and the field where the user writes. */
     ChatArea chat();
 
+    /** A tab next to the servers that looks and works like a server, but shows what the module says. */
+    ServerPage serverPage(String title);
+
+    /**
+     * Gets what the user enters in TeamSpeak's own connect dialog if the address begins with {@code scheme://}, for example
+     * {@code shadow://voice.example.com}. The client itself does nothing with it then. The handler runs on TeamSpeak's UI thread.
+     */
+    Subscription onConnect(String scheme, java.util.function.Consumer<ConnectRequest> handler);
+
+    /**
+     * Makes addresses that begin with {@code scheme://} links in TeamSpeak's chat, and gets the clicks on them. Only for a scheme
+     * of the module's own. The handler runs on TeamSpeak's UI thread.
+     */
+    Subscription onLink(String scheme, java.util.function.Consumer<LinkClick> handler);
+
     /** Opens a web address in the user's browser. Only {@code http} and {@code https}. */
     void browse(String address);
 

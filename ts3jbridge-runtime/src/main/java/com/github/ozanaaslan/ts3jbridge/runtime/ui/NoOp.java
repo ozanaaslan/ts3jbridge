@@ -183,6 +183,131 @@ public final class NoOp {
         public void remove() {}
     };
 
+    public static final com.github.ozanaaslan.ts3jbridge.api.ui.ServerPage SERVER_PAGE = new com.github.ozanaaslan.ts3jbridge.api.ui.ServerPage() {
+        @Override
+        public com.github.ozanaaslan.ts3jbridge.api.ui.ServerPage setBanner(java.nio.file.Path picture, String link) {
+            return this;
+        }
+
+        @Override
+        public com.github.ozanaaslan.ts3jbridge.api.ui.ServerPage show() {
+            return this;
+        }
+
+        @Override
+        public com.github.ozanaaslan.ts3jbridge.api.ui.ServerPage setTitle(String title) {
+            return this;
+        }
+
+        @Override
+        public com.github.ozanaaslan.ts3jbridge.api.ui.ServerPage setRows(java.util.List<Row> rows) {
+            return this;
+        }
+
+        @Override
+        public com.github.ozanaaslan.ts3jbridge.api.ui.ServerPage event(Tone tone, String text) {
+            return this;
+        }
+
+        @Override
+        public com.github.ozanaaslan.ts3jbridge.api.ui.ServerPage earlier(String chat, java.util.List<Earlier> messages) {
+            return this;
+        }
+
+        @Override
+        public com.github.ozanaaslan.ts3jbridge.api.ui.ServerPage onTop(java.util.function.Consumer<String> handler) {
+            return this;
+        }
+
+        @Override
+        public com.github.ozanaaslan.ts3jbridge.api.ui.ServerPage clear(String chat) {
+            return this;
+        }
+
+        @Override
+        public com.github.ozanaaslan.ts3jbridge.api.ui.ServerPage message(String chat, String name, boolean own, String text) {
+            return this;
+        }
+
+        @Override
+        public com.github.ozanaaslan.ts3jbridge.api.ui.ServerPage openChat(String chat, Icon icon, String title, boolean front) {
+            return this;
+        }
+
+        @Override
+        public com.github.ozanaaslan.ts3jbridge.api.ui.ServerPage closeChat(String chat) {
+            return this;
+        }
+
+        @Override
+        public com.github.ozanaaslan.ts3jbridge.api.ui.ServerPage onChat(java.util.function.Consumer<String> handler) {
+            return this;
+        }
+
+        @Override
+        public com.github.ozanaaslan.ts3jbridge.api.ui.ServerPage picture(String chat, java.nio.file.Path picture, String link) {
+            return this;
+        }
+
+        @Override
+        public com.github.ozanaaslan.ts3jbridge.api.ui.ServerPage onLink(java.util.function.Predicate<String> handler) {
+            return this;
+        }
+
+        @Override
+        public com.github.ozanaaslan.ts3jbridge.api.ui.ServerPage onFiles(java.util.function.BiConsumer<String, java.util.List<java.nio.file.Path>> handler) {
+            return this;
+        }
+
+        @Override
+        public UiAction button(String text, String toolTip, Runnable onClick) {
+            return ACTION;
+        }
+
+        @Override
+        public com.github.ozanaaslan.ts3jbridge.api.ui.WebPanel cover(java.nio.file.Path page) {
+            throw new UnsupportedOperationException("There is no browser");
+        }
+
+        @Override
+        public com.github.ozanaaslan.ts3jbridge.api.ui.ServerPage onSend(java.util.function.BiConsumer<String, String> handler) {
+            return this;
+        }
+
+        @Override
+        public com.github.ozanaaslan.ts3jbridge.api.ui.ServerPage onMenu(java.util.function.Function<String, java.util.List<Item>> entries) {
+            return this;
+        }
+
+        @Override
+        public com.github.ozanaaslan.ts3jbridge.api.ui.ServerPage onActivate(java.util.function.Consumer<String> handler) {
+            return this;
+        }
+
+        @Override
+        public com.github.ozanaaslan.ts3jbridge.api.ui.ServerPage onDrag(java.util.function.BiConsumer<String, String> handler) {
+            return this;
+        }
+
+        @Override
+        public com.github.ozanaaslan.ts3jbridge.api.ui.ServerPage onMuteButton(java.util.function.Consumer<Boolean> speakers) {
+            return this;
+        }
+
+        @Override
+        public com.github.ozanaaslan.ts3jbridge.api.ui.ServerPage setMuted(boolean microphone, boolean speakers) {
+            return this;
+        }
+
+        @Override
+        public com.github.ozanaaslan.ts3jbridge.api.ui.ServerPage onClose(Runnable handler) {
+            return this;
+        }
+
+        @Override
+        public void remove() {}
+    };
+
     public static final Bubble BUBBLE = new Bubble() {
         @Override
         public Bubble setText(String text) {

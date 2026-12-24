@@ -6,6 +6,6 @@ public enum Placement {
     BEFORE,
     /** After the section (right of it or below it). */
     AFTER,
-    /** As a new tab, for sections that are tab widgets ({@link Section#CHAT_TABS}); otherwise like {@link #AFTER}. */
+    /** As a new tab, for sections that are tab widgets ({@link Section#CHAT_TABS}, {@link Section#SERVER_TABS}); otherwise like {@link #AFTER}. */
     TAB
 }

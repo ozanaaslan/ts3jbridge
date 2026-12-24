@@ -2,19 +2,13 @@ package com.github.ozanaaslan.ts3jbridge.qt;
 
 import com.github.ozanaaslan.ts3jbridge.api.event.Subscription;
 import com.github.ozanaaslan.ts3jbridge.api.ui.ChatArea;
-import com.github.ozanaaslan.ts3jbridge.api.ui.Panel;
 import com.github.ozanaaslan.ts3jbridge.api.ui.UiAction;
 import com.github.ozanaaslan.ts3jbridge.api.ui.WebPanel;
-import io.qt.core.QDir;
 import io.qt.core.QEvent;
 import io.qt.core.QMetaMethod;
-import io.qt.core.QMimeData;
 import io.qt.core.QObject;
-import io.qt.core.QPoint;
-import io.qt.core.QUrl;
 import io.qt.core.Qt;
 import io.qt.gui.QColor;
-import io.qt.gui.QImage;
 import io.qt.gui.QKeyEvent;
 import io.qt.gui.QKeySequence;
 import io.qt.gui.QPalette;
@@ -22,9 +16,7 @@ import io.qt.widgets.QApplication;
 import io.qt.widgets.QStackedWidget;
 import io.qt.widgets.QTabWidget;
 import io.qt.widgets.QTextEdit;
-import io.qt.widgets.QToolButton;
 import io.qt.widgets.QWidget;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -52,8 +44,8 @@ final class ChatCover implements ChatArea, QtUiProvider.Element {
     private QStackedWidget pages;
     private QTextEdit input;
     private Watcher watcher;
-    private Page page;
-    private QToolButton button;
+    private WebCover page;
+    private CornerButton button;
     private boolean disposed;
     private final List<QWidget> marked = new ArrayList<>();
 
@@ -111,8 +103,8 @@ final class ChatCover implements ChatArea, QtUiProvider.Element {
             front = now;
             tabHandlers.forEach(h -> later(() -> h.accept(now)));
         }
-        if (page != null && page.view.isVisible()) {
-            page.view.raise(); // a tab that is new comes in front
+        if (page != null) {
+            page.raise(); // a tab that is new comes in front
         }
         QtThread.later(LOOK_EVERY, tabs, this::look);
     }
@@ -227,6 +219,9 @@ final class ChatCover implements ChatArea, QtUiProvider.Element {
     }
 
     private boolean key(QKeyEvent key) {
+        if (tab(tabs.currentWidget()) == null) {
+            return false; // the tab of a module is in front: nothing may go to the chat that was there before
+        }
         int code = key.key();
         boolean shift = key.modifiers().testFlag(Qt.KeyboardModifier.ShiftModifier);
         if ((code == Qt.Key.Key_Return.value() || code == Qt.Key.Key_Enter.value()) && !shift) {
@@ -241,33 +236,10 @@ final class ChatCover implements ChatArea, QtUiProvider.Element {
             return true;
         }
         if (key.matches(QKeySequence.StandardKey.Paste) && !fileHandlers.isEmpty()) {
-            List<Path> files = files(QApplication.clipboard().mimeData());
+            List<Path> files = WebCover.files(QApplication.clipboard().mimeData(), owner.logger);
             return !files.isEmpty() && anyTakes(fileHandlers, files);
         }
         return false;
-    }
-
-    private List<Path> files(QMimeData data) {
-        List<Path> files = new ArrayList<>();
-        if (data == null) {
-            return files;
-        }
-        for (QUrl url : data.urls()) {
-            if (url.isLocalFile()) {
-                files.add(Path.of(QDir.toNativeSeparators(url.toLocalFile())));
-            }
-        }
-        if (files.isEmpty() && data.hasImage() && !data.hasText() && data.imageData() instanceof QImage picture && !picture.isNull()) {
-            try {
-                Path file = Files.createTempFile("picture-", ".png");
-                if (picture.save(file.toString(), "PNG")) {
-                    files.add(file);
-                }
-            } catch (java.io.IOException e) {
-                owner.logger.warn("Cannot take the picture from the clipboard: {}", e.toString());
-            }
-        }
-        return files;
     }
 
     private final class Watcher extends QObject {
@@ -294,179 +266,32 @@ final class ChatCover implements ChatArea, QtUiProvider.Element {
 
     @Override
     public UiAction button(String text, String toolTip, Runnable onClick) {
+        CornerButton b = new CornerButton(this::onUi);
         onUi(() -> {
-            if (button != null || tabs.cornerWidget(Qt.Corner.BottomRightCorner) != null) {
-                return;
+            if (button == null || !button.isThere()) {
+                button = b;
+                b.start(tabs, text, toolTip, () -> later(onClick));
             }
-            button = new QToolButton(tabs);
-            button.setAutoRaise(true);
-            button.setFocusPolicy(Qt.FocusPolicy.NoFocus);
-            button.clicked.connect(Slots.<Boolean>accept(on -> later(onClick)));
-            tabs.setCornerWidget(button, Qt.Corner.BottomRightCorner);
-            write(text);
-            button.setToolTip(toolTip);
         });
-        return new UiAction() {
-            @Override
-            public UiAction setText(String value) {
-                onUi(() -> write(value));
-                return this;
-            }
-
-            @Override
-            public UiAction setToolTip(String value) {
-                onUi(() -> button.setToolTip(value));
-                return this;
-            }
-
-            @Override
-            public UiAction setChecked(boolean checked) {
-                onUi(() -> {
-                    button.setCheckable(true);
-                    button.setChecked(checked);
-                });
-                return this;
-            }
-
-            @Override
-            public UiAction setShortcut(String shortcut) {
-                onUi(() -> button.setShortcut(shortcut));
-                return this;
-            }
-
-            @Override
-            public UiAction setEnabled(boolean enabled) {
-                onUi(() -> button.setEnabled(enabled));
-                return this;
-            }
-
-            @Override
-            public UiAction setVisible(boolean visible) {
-                onUi(() -> button.setVisible(visible));
-                return this;
-            }
-
-            @Override
-            public void remove() {
-                onUi(ChatCover.this::noButton);
-            }
-        };
-    }
-
-    private void write(String text) {
-        if (button != null) {
-            button.setText(text);
-            button.setVisible(!text.isEmpty());
-        }
-    }
-
-    private void noButton() {
-        if (QtUiProvider.alive(button)) {
-            tabs.setCornerWidget(null, Qt.Corner.BottomRightCorner);
-            button.dispose();
-        }
-        button = null;
+        return b;
     }
 
     // ---- the page
 
     @Override
     public WebPanel cover(Path file) {
-        Page p = new Page();
+        WebCover p = new WebCover(this::onUi);
         onUi(() -> {
             if (page != null) {
                 page.end();
             }
             page = p;
-            p.view = new WebView(tabs, file, text -> later(() -> p.handler.accept(text)), owner.logger);
-            p.view.hide();
-            p.view.takeFiles(data -> {
-                List<Path> files = files(data);
+            p.start(tabs, pages, file, this::later, owner.logger, data -> {
+                List<Path> files = WebCover.files(data, owner.logger);
                 return !files.isEmpty() && anyTakes(fileHandlers, files);
             });
-            p.fit();
         });
         return p;
-    }
-
-    private final class Page implements WebPanel {
-        private WebView view;
-        private volatile Consumer<String> handler = t -> {};
-
-        private void on(Runnable action) {
-            onUi(() -> {
-                if (page == this && QtUiProvider.alive(view)) {
-                    action.run();
-                }
-            });
-        }
-
-        void fit() {
-            if (QtUiProvider.alive(view)) {
-                view.setGeometry(pages.geometry());
-            }
-        }
-
-        void end() {
-            if (QtUiProvider.alive(view)) {
-                view.hide();
-                view.end();
-            }
-            view = null;
-        }
-
-        @Override
-        public WebPanel send(String text) {
-            on(() -> view.post(text));
-            return this;
-        }
-
-        @Override
-        public WebPanel onMessage(Consumer<String> value) {
-            handler = value;
-            return this;
-        }
-
-        @Override
-        public Panel setTitle(String title) {
-            return this; // it has none
-        }
-
-        @Override
-        public Panel setVisible(boolean visible) {
-            on(() -> {
-                view.setVisible(visible);
-                if (visible) {
-                    fit();
-                    view.raise();
-                }
-            });
-            return this;
-        }
-
-        @Override
-        public Panel show() {
-            return setVisible(true);
-        }
-
-        @Override
-        public Panel reload() {
-            on(() -> view.again());
-            return this;
-        }
-
-        @Override
-        public Panel onClosed(Runnable action) {
-            return this; // the user cannot close it
-        }
-
-        @Override
-        public void remove() {
-            on(() -> {
-                end();
-                page = null;
-            });
-        }
     }
 
     @Override
@@ -486,8 +311,8 @@ final class ChatCover implements ChatArea, QtUiProvider.Element {
             page.end();
             page = null;
         }
-        if (QtUiProvider.alive(tabs)) {
-            noButton();
+        if (button != null) {
+            button.end();
         }
         watcher.disposeLater();
     }

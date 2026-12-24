@@ -264,6 +264,21 @@ final class QtUi implements Ui {
     }
 
     @Override
+    public com.github.ozanaaslan.ts3jbridge.api.ui.ServerPage serverPage(String title) {
+        return new QtServerPage(provider, owner, title);
+    }
+
+    @Override
+    public Subscription onConnect(String scheme, java.util.function.Consumer<com.github.ozanaaslan.ts3jbridge.api.ui.ConnectRequest> handler) {
+        return ConnectDialogs.watch(provider, owner, scheme, handler);
+    }
+
+    @Override
+    public Subscription onLink(String scheme, java.util.function.Consumer<com.github.ozanaaslan.ts3jbridge.api.ui.LinkClick> handler) {
+        return ChatLinks.watch(provider, owner, scheme, handler);
+    }
+
+    @Override
     public void browse(String address) {
         String url = SwingUiProvider.webAddress(address);
         op(main -> {
@@ -560,6 +575,8 @@ final class QtUi implements Ui {
                         insert(beforeText);
                     }
                 }));
+            } else if (target instanceof io.qt.widgets.QToolBar bar) {
+                ToolBarKeeper.keep(bar, action);
             }
             add(this);
         }
@@ -653,6 +670,7 @@ final class QtUi implements Ui {
             if (keepInMenu != null) {
                 QObject.disconnect(keepInMenu);
             }
+            ToolBarKeeper.forget(action);
             if (QtUiProvider.alive(container) && QtUiProvider.alive(action)) {
                 container.removeAction(action);
             }
@@ -853,6 +871,11 @@ final class QtUi implements Ui {
                     top.show();
                     top.raise();
                     top.activateWindow();
+                }
+                for (SwingHost h : hosts) {
+                    if (QtUiProvider.alive(h) && h.parentWidget() != null && h.parentWidget().parentWidget() instanceof QTabWidget tw && tw.indexOf(h) >= 0) {
+                        tw.setCurrentWidget(h);
+                    }
                 }
             });
             return this;

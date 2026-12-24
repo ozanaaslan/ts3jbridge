@@ -67,7 +67,7 @@ td code { overflow-wrap:normal; }
 <strong>ts3jbridge</strong>
 <a href="#start">What is it?</a><a href="#quick">Quick start</a><a href="#learn">Learning game</a><a href="#module-js">First module in JavaScript</a><a href="#module-java">First module in Java</a><a href="#preview">Preview without TeamSpeak</a>
 <span>High level</span>
-<a href="#objects">Servers, channels, people</a><a href="#events">Events</a><a href="#commands">Chat commands</a><a href="#results">Did it work?</a><a href="#admin">Groups, bans, permissions</a><a href="#channels">Channels and files</a><a href="#peers">Between clients</a><a href="#widgets">Widgets</a><a href="#settings">Settings, storage, timers</a><a href="#windows">Menus and windows</a><a href="#sound">Sound and 3D</a><a href="#client">Changing the client</a>
+<a href="#objects">Servers, channels, people</a><a href="#events">Events</a><a href="#commands">Chat commands</a><a href="#results">Did it work?</a><a href="#admin">Groups, bans, permissions</a><a href="#channels">Channels and files</a><a href="#peers">Between clients</a><a href="#widgets">Widgets</a><a href="#settings">Settings, storage, timers</a><a href="#windows">Menus and windows</a><a href="#serverpage">A server of your own</a><a href="#sound">Sound and 3D</a><a href="#client">Changing the client</a>
 <span>Low level</span>
 <a href="#sdk">SDK functions</a><a href="#raw">Raw events</a><a href="#qt">Qt directly</a>
 <span>Installing</span>
@@ -544,6 +544,36 @@ teamSpeak().servers().current().ifPresent(s -&gt; s.currentChannel().clients().f
 <p class="note">TeamSpeak reads right-click menus and hotkeys only once, when it starts. New entries appear after a restart. The user picks the key in the hotkey settings.</p>
 <p>Swing content takes on TeamSpeak's colours and font. Widgets are easier for small things, Swing is for windows of your own.</p>
 <p><code>webDock</code> uses the browser that comes with TeamSpeak. It is of 2020 (Chromium 83), and the page cannot load anything from the internet. Ask <code>ui().hasBrowser()</code> first. Don't use web workers: they crash the browser of TeamSpeak for Linux.</p>
+</section>
+
+<section id="serverpage">
+<h2>A server of your own</h2>
+<p>A <code>ServerPage</code> is a tab next to the servers that looks and works like one, for connections that are not TeamSpeak's: the tree with TeamSpeak's icons, the information beside it, and the chat below. While it is in front, the text field and the two mute buttons belong to it. Only for Java modules.</p>
+<div class="tabs">
+<pre data-lang="java">ServerPage page = ui().serverPage("My place");
+page.setRows(java.util.List.of(
+        new ServerPage.Row("s", 0, ServerPage.Icon.SERVER, "My place", false, java.util.Map.of("Address", "myplace://example")),
+        new ServerPage.Row("x", 1, ServerPage.Icon.SPACER, "[cspacer1]Rooms", false, java.util.Map.of()),
+        new ServerPage.Row("c1", 1, ServerPage.Icon.CHANNEL, "Lobby", false, java.util.Map.of("Topic", "Say hello")),
+        new ServerPage.Row("p1", 2, ServerPage.Icon.TALKING, "Mia", true, java.util.Map.of())));   // call it again whenever something changes
+page.onActivate(id -&gt; page.event(ServerPage.Tone.NORMAL, "Double click on " + id))
+        .onDrag((from, to) -&gt; page.event(ServerPage.Tone.GOOD, from + " goes to " + to))
+        .onMenu(id -&gt; java.util.List.of(ServerPage.Item.of("Hello", () -&gt; page.message("Mia", false, "Hello!"))))
+        .onMuteButton(speakers -&gt; page.setMuted(!speakers, speakers))
+        .onClose(page::remove);
+
+// More tabs of the chat. The first one has the ID "" and is always there
+page.openChat("c1", ServerPage.Icon.CHANNEL_TEXT, "Lobby", true)
+        .onSend((chat, text) -&gt; page.message(chat, "Me", true, text))
+        .onFiles((chat, files) -&gt; page.message(chat, "Me", true, files.size() + " files"))
+        .onTop(chat -&gt; page.earlier(chat, java.util.List.of(new ServerPage.Earlier(0, "Mia", "From long ago"))));
+page.show();
+
+// Addresses of your own: in TeamSpeak's connect dialog, and as links in the chat
+ui().onConnect("myplace", r -&gt; ui().serverPage(r.address()).show());
+ui().onLink("myplace", l -&gt; show("Somebody clicked " + l.address()));</pre>
+</div>
+<p>A row can also have a picture, a description with BB code such as <code>[b]bold[/b]</code> or simple HTML, and small icons at its end. All other texts are shown as they are. The clicked address was written by a stranger: ask the user before you connect anywhere. The preview window does not show such pages.</p>
 </section>
 
 <section id="sound">
