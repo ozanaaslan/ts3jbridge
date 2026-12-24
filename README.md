@@ -179,7 +179,7 @@ You need JDK 25, CMake, Git, a C++17 compiler and Maven. TeamSpeak's plugin SDK 
 | Build and test everything | `tools\dev.ps1 test` | `tools/dev.sh test` |
 | Install into TeamSpeak | `tools\dev.ps1 plugin` | `tools/dev.sh install` |
 
-More about the inside is in [DEVELOPMENT.md](DEVELOPMENT.md). Ideas, bug reports and pull requests are welcome, see
+More about the inside is in [DEVELOPMENT.md](DEVELOPMENT.md), what changed in [CHANGELOG.md](CHANGELOG.md). Ideas, bug reports and pull requests are welcome, see
 [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Questions

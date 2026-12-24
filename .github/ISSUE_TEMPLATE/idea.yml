@@ -1,0 +1,15 @@
+name: Idea
+description: Something the plugin or the SDK should be able to do
+labels: [enhancement]
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: What would you like to do?
+      description: Describe the goal, for example the module you want to write. How it could be done is optional.
+    validations:
+      required: true
+  - type: textarea
+    id: now
+    attributes:
+      label: What stands in the way today?

@@ -1,0 +1,37 @@
+name: Something does not work
+description: A crash, an error or something that behaves differently than it should
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: System
+      options: [Windows, Linux, "Linux, TeamSpeak from Flathub", macOS]
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: "Of TeamSpeak (Help → About) and ts3jbridge (write /ts3jbridge diag in a chat tab, only you see the answer)"
+      placeholder: TeamSpeak 3.6.2, ts3jbridge 0.1.0
+    validations:
+      required: true
+  - type: input
+    id: module
+    attributes:
+      label: Module
+      description: If it happens with one module only, which one?
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: "The matching lines of ts3jbridge/logs/latest.log in the plugins folder. Please look through them first: they can contain names and server names."
+      render: text

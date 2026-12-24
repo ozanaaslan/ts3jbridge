@@ -65,12 +65,12 @@ td code { overflow-wrap:normal; }
 <body>
 <nav aria-label="Contents">
 <strong>ts3jbridge</strong>
-<a href="#start">What is it?</a><a href="#learn">Learning game</a><a href="#module-js">First module in JavaScript</a><a href="#module-java">First module in Java</a><a href="#preview">Preview without TeamSpeak</a>
+<a href="#start">What is it?</a><a href="#quick">Quick start</a><a href="#learn">Learning game</a><a href="#module-js">First module in JavaScript</a><a href="#module-java">First module in Java</a><a href="#preview">Preview without TeamSpeak</a>
 <span>High level</span>
 <a href="#objects">Servers, channels, people</a><a href="#events">Events</a><a href="#commands">Chat commands</a><a href="#results">Did it work?</a><a href="#admin">Groups, bans, permissions</a><a href="#channels">Channels and files</a><a href="#peers">Between clients</a><a href="#widgets">Widgets</a><a href="#settings">Settings, storage, timers</a><a href="#windows">Menus and windows</a><a href="#sound">Sound and 3D</a><a href="#client">Changing the client</a>
 <span>Low level</span>
 <a href="#sdk">SDK functions</a><a href="#raw">Raw events</a><a href="#qt">Qt directly</a>
-<span>Included modules</span>
+<span>Installing</span>
 <a href="#flathub">TeamSpeak from Flathub</a>
 <span>Look things up</span>
 <a href="#recipes">Recipes</a><a href="#js-table">All JS functions</a><a href="#reference">API reference</a><a href="#faq">FAQ</a>
@@ -85,7 +85,21 @@ td code { overflow-wrap:normal; }
 <tr><td>Java, high level</td><td>Larger modules with libraries and tests</td><td><code>server.self().channel()</code></td></tr>
 <tr><td>Java, low level</td><td>Everything TeamSpeak offers to plugins, one to one</td><td><code>sdk.requestClientMove(...)</code></td></tr>
 </table></div>
-<p>New here? Start with the game. After it you can read and write modules.</p>
+<p>New here? Do the quick start, then play the game. After that you can read and write modules.</p>
+</section>
+
+<section id="quick">
+<h2>Quick start</h2>
+<ol>
+<li><b>Install.</b> Close TeamSpeak and double-click the <code>.ts3_plugin</code> file for your system. Java is included. For TeamSpeak from Flathub, see <a href="#flathub">here</a>.</li>
+<li><b>Look around.</b> Start TeamSpeak and open <b>Plugins → ts3jbridge → Module Manager…</b>. The examples are switched off. Select <b>Widgets</b> and click <b>Enable</b>.</li>
+<li><b>Write something.</b> Save these two lines as <code>hello.js</code>:
+<pre data-lang="js">command("roll", (msg, sides = 6) =&gt; `You rolled ${1 + Math.floor(Math.random() * sides)}`);
+on("poke", e =&gt; show(`${e.fromName} poked you: ${e.message}`));</pre></li>
+<li><b>Run it.</b> Drop the file onto the Module Manager and write <code>!roll 20</code> in a chat. Only you see the answer.</li>
+<li><b>Change it.</b> Edit the file and drop it again. If something is wrong, the Module Manager shows the reason, and the tab <b>Log</b> the details.</li>
+</ol>
+<p>Only install modules you trust: they have the same rights as TeamSpeak itself.</p>
 </section>
 
 <section id="learn">

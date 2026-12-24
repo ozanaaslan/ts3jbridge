@@ -41,6 +41,11 @@ jobs:
           architecture: ${{ matrix.java-arch }}
           cache: maven
 
+      - name: Take the version from the tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: bash tools/set-version.sh "${GITHUB_REF_NAME#v}"
+
       - name: Build native plugin
         shell: bash
         run: |
@@ -65,12 +70,21 @@ jobs:
           case "${{ matrix.platform }}" in win64) ext=dll;; mac) ext=dylib;; *) ext=so;; esac
           build/out/ts3jbridge_harness ts3jbridge-dist/target/stage/plugins/ts3jbridge_${{ matrix.platform }}.$ext
 
-      - name: Upload the API for module authors
+      - name: Collect what module authors need
+        if: matrix.platform == 'linux_amd64'
+        shell: bash
+        run: |
+          mkdir extras
+          cp ts3jbridge-dist/target/stage/plugins/ts3jbridge/lib/ts3jbridge-sdk.jar examples/effects/target/effects.jar extras/
+          cp docs/index.html extras/ts3jbridge-guide.html
+          (cd examples && zip -q -r ../extras/java-starter.zip java-starter -x 'java-starter/target/*')
+
+      - name: Upload it
         if: matrix.platform == 'linux_amd64'
         uses: actions/upload-artifact@v4
         with:
-          name: ts3jbridge-sdk
-          path: ts3jbridge-dist/target/stage/plugins/ts3jbridge/lib/ts3jbridge-sdk.jar
+          name: ts3jbridge-extras
+          path: extras/
           if-no-files-found: error
 
       - name: Upload package
@@ -122,6 +136,8 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+
       - uses: actions/download-artifact@v4
         with:
           pattern: ts3jbridge-*
@@ -132,4 +148,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh release create "$GITHUB_REF_NAME" --draft --generate-notes --title "ts3jbridge $GITHUB_REF_NAME" files/*
+        run: |
+          bash tools/release-notes.sh "${GITHUB_REF_NAME#v}" > notes.md
+          (cd files && sha256sum * > ../SHA256SUMS.txt)
+          gh release create "$GITHUB_REF_NAME" --draft --notes-file notes.md --title "ts3jbridge ${GITHUB_REF_NAME#v}" files/* SHA256SUMS.txt

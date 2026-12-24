@@ -74,8 +74,12 @@ CI (`.github/workflows/build.yml`) builds all three platforms plus an all-platfo
 
 ### Releasing
 
-Push a tag such as `v0.1.0`. CI then creates a draft release with the installers and `ts3jbridge-sdk.jar`; check
-and publish it on GitHub. The version itself is set in the `pom.xml` files and `CMakeLists.txt`.
+1. In `CHANGELOG.md`, rename "Unreleased" to the version, for example `## 0.1.0`, and commit.
+2. Push the tag `v0.1.0`. GitHub builds all systems with that version and makes a **draft** of the release: the installers, the SDK,
+   the guide, the starter, the module Effects and checksums, with the text from the changelog. If one system fails, there is no draft.
+3. Try the files, then publish the draft.
+4. Begin the next version: `tools/set-version.sh 0.2.0-SNAPSHOT` and a new "Unreleased" section.
+
 `.github/workflows/docs.yml` publishes `docs/index.html` with GitHub Pages (Settings → Pages → Source: GitHub Actions).
 
 ## Writing a module
