@@ -827,8 +827,11 @@ final class QtUi implements Ui {
             if (fallbackPanel != null) {
                 fallbackPanel.setVisible(visible);
             }
+            Panel before = fallbackPanel;
             onUi(p -> {
-                if (QtUiProvider.alive(dock)) {
+                if (fallbackPanel != before) { // it was only made meanwhile
+                    fallbackPanel.setVisible(visible);
+                } else if (QtUiProvider.alive(dock)) {
                     dock.setVisibleQuietly(visible);
                 } else if (QtUiProvider.alive(window)) {
                     window.setVisible(visible);
