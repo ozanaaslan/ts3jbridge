@@ -76,6 +76,7 @@ public final class QtUiProvider implements UiProvider {
     private volatile Thread uiThread;
     private volatile boolean shutdown;
     private QtTheme theme; // UI thread
+    private DarkTheme dark; // UI thread
     private WidgetBoards boards; // UI thread
     private final Owner widgetOwner;
     private int searchAttempts;
@@ -136,6 +137,11 @@ public final class QtUiProvider implements UiProvider {
             description = "TeamSpeak UI (Qt " + QLibraryInfo.version() + " via QtJambi)";
             logger.info("QtJambi attached to {} in {} ms", instance.metaObject().className(), (System.nanoTime() - t0) / 1_000_000);
             QMetaObject.invokeMethod(instance, this::findMainWindow, Qt.ConnectionType.QueuedConnection);
+            java.nio.file.Path glue = java.nio.file.Path.of(QtUiProvider.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+            // <config of TeamSpeak>/plugins/tsjava/lib/qt/tsjava-qt.jar
+            if (glue.getNameCount() > 6 && glue.getParent().endsWith("plugins/tsjava/lib/qt")) {
+                DarkTheme.write(java.nio.file.Path.of(QCoreApplication.applicationDirPath()), glue.getParent().resolve("../../../..").normalize(), logger);
+            }
         } catch (Throwable t) {
             logger.error("QtJambi could not attach to the TeamSpeak client", t);
             fail(t.toString());
@@ -172,6 +178,11 @@ public final class QtUiProvider implements UiProvider {
             ready = new ArrayList<>(pending);
             pending.clear();
             pendingFallbacks.clear();
+        }
+        try {
+            dark = DarkTheme.start(found, logger);
+        } catch (Throwable t) {
+            logger.warn("Could not prepare the dark design", t);
         }
         try {
             theme = QtTheme.start(found, logger);
@@ -381,6 +392,10 @@ public final class QtUiProvider implements UiProvider {
                     boards = null;
                 }
                 all.forEach(o -> disposeAll(o, true));
+                if (dark != null) {
+                    dark.stop();
+                    dark = null;
+                }
             };
             if (onUiThread()) {
                 removeAll.run();

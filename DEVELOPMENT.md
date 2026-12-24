@@ -373,6 +373,13 @@ An optional comment at the top describes it: `// @name`, `@version`, `@author`, 
 
 `/tsjava help`, `/tsjava list`, `/tsjava info <module>`, `/tsjava reload`, `/tsjava survey`, `/tsjava diag`.
 
+## Dark design
+
+At every start the plugin writes `tsjava_dark` into TeamSpeak's `styles` folder, made from the files of the installed client
+(they are not ours to ship). People choose it under Tools → Options → Design → Theme. While it is chosen, `DarkTheme` puts
+`DarkStyle` around the usual Qt style: that one still draws everything, only the colours of its picture are changed, so all
+sizes and places stay. Text that was in the chat before the switch keeps its colours. Title bars are dark on Windows only.
+
 ## Two people in the preview
 
 Start `dev.tsjava.qt.Preview` twice, with `-Dpreview.link=47811 -Dpreview.me=1 -Dpreview.other=3` and
