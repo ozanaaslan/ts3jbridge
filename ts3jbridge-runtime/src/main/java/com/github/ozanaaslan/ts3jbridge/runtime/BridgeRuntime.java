@@ -141,6 +141,7 @@ public final class BridgeRuntime {
         com.github.ozanaaslan.ts3jbridge.runtime.ui.SwingTheme.init(logger); // system look now, TeamSpeak's colours once the Qt layer reads them
         eventBus.view("ts3jbridge", logger).subscribe(MenuItemEvent.class, this::onPluginMenu);
         modules.loadAndEnableAll();
+        modules.checkFiles();
         runtimeUi.whenReady(() -> logger.info("TeamSpeak UI ready {} ms after the runtime started",
                 java.time.Duration.between(startedAt, Instant.now()).toMillis()));
     }

@@ -222,6 +222,13 @@ on("poke", e =&gt; show(`${e.fromName} poked you: ${e.message}`));</pre>
 </section>
 
 <section id="objects">
+<h2>Checksum and signature</h2>
+<p>A module may do everything the user may, so only install modules of people you trust. The Module Manager shows the <b>SHA-256</b> checksum of every module: compare it with the one its author published. If a file is another one than before, it says since when.</p>
+<p>Authors can sign a jar with the tools of the JDK. The Module Manager remembers the key and warns when an update comes from somebody else, or when a signed file was changed. The name in a signature proves nothing: compare the key once.</p>
+<pre><code>keytool -genkeypair -alias me -keyalg EC -dname "CN=Nova" -validity 3650 -keystore my-key.p12
+jarsigner -keystore my-key.p12 my-module.jar me</code></pre>
+<p>Keep the key file and its password to yourself, outside of the project.</p>
+
 <h2>Servers, channels, people</h2>
 <p>These are light objects that read the current value every time you ask. You can keep them, they do not go stale. Once somebody has left, <code>exists()</code> returns false.</p>
 <div class="tabs">

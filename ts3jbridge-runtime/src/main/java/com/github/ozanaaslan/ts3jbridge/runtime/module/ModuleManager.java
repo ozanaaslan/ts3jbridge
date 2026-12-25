@@ -70,6 +70,8 @@ public final class ModuleManager implements ModuleRegistry {
         ClassLoader qtLoader();
     }
 
+    private final ModuleTrust trust;
+
     /** In enable order; failed modules at the end. */
     private final List<ModuleEntry> entries = new CopyOnWriteArrayList<>();
 
@@ -88,6 +90,7 @@ public final class ModuleManager implements ModuleRegistry {
         java.net.URLConnection.setDefaultUseCaches("jar", false);
         this.eventBus = eventBus;
         this.teamSpeak = teamSpeak;
+        this.trust = new ModuleTrust(configDir.resolve("module-files.properties"), logger);
     }
 
     // ---- lifecycle ------------------------------------------------------
@@ -315,6 +318,7 @@ public final class ModuleManager implements ModuleRegistry {
         whenReleased(() -> Files.deleteIfExists(e.file));
         entries.remove(e);
         forget(id);
+        trust.forget(id);
         logger.info("Removed {} ({})", id, e.file.getFileName());
         fireChanged();
     }
@@ -806,6 +810,19 @@ public final class ModuleManager implements ModuleRegistry {
             ModuleClassLoader loader = e.loader;
             return loader == null ? Optional.empty() : Optional.of(ModuleUsage.of(loader, eventBus.time(id), e.enabledAt, e.startMillis));
         });
+    }
+
+    /** Looks in the background whether files are others than before, and says so in the log. */
+    public void checkFiles() {
+        Thread sums = new Thread(() -> entries.forEach(this::trust), "module-checksums");
+        sums.setDaemon(true);
+        sums.setPriority(Thread.MIN_PRIORITY);
+        sums.start();
+    }
+
+    /** Checksum and signature. Reads the whole file, so not for the UI thread. */
+    public Optional<ModuleTrust.Report> trust(ModuleInfo m) {
+        return trust.look(m.descriptor().id(), m.file());
     }
 
     /** Bytes of the module's file and of its data folder. Reads the folder, so not for the UI thread. */

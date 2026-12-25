@@ -5,6 +5,7 @@ import com.github.ozanaaslan.ts3jbridge.api.module.ModuleInfo;
 import com.github.ozanaaslan.ts3jbridge.api.module.ModuleState;
 import com.github.ozanaaslan.ts3jbridge.runtime.BridgeRuntime;
 import com.github.ozanaaslan.ts3jbridge.runtime.module.ModuleManager;
+import com.github.ozanaaslan.ts3jbridge.runtime.module.ModuleTrust;
 import com.github.ozanaaslan.ts3jbridge.runtime.module.ModuleUsage;
 import java.awt.BorderLayout;
 import java.awt.Color;
@@ -52,6 +53,7 @@ public final class ManagerPanel extends JPanel {
     private final ModuleManager modules;
     private final ModuleTableModel model = new ModuleTableModel();
     private final JTable table = new JTable(model);
+    private final java.util.Map<java.nio.file.Path, ModuleTrust.Report> trusted = new java.util.concurrent.ConcurrentHashMap<>();
     private final JEditorPane details = new JEditorPane("text/html", "");
     private final JTextArea log = new JTextArea();
     private final javax.swing.JCheckBox detailed = new javax.swing.JCheckBox("Detailed log");
@@ -384,6 +386,29 @@ public final class ManagerPanel extends JPanel {
         enableButton.setText(sel.isPresent() && sel.get().state() == ModuleState.ENABLED ? "Disable" : "Enable");
     }
 
+    private void trust(StringBuilder sb, ModuleInfo m) {
+        ModuleTrust.Report r = trusted.get(m.file());
+        Thread.ofVirtual().start(() -> modules.trust(m).filter(now -> !now.equals(trusted.put(m.file(), now)))
+                .ifPresent(now -> SwingUtilities.invokeLater(() -> {
+                    if (selected().filter(s -> s.file().equals(m.file())).isPresent()) {
+                        details.setText(describe(m));
+                        details.setCaretPosition(0);
+                    }
+                })));
+        if (r == null) {
+            row(sb, "Checksum", "…");
+            return;
+        }
+        row(sb, "SHA-256", r.sha256() + (r.changed().isEmpty() ? "" : " (new file since " + r.changed() + ")"));
+        String by = "\"" + r.signer() + "\", key " + (r.key().isEmpty() ? "" : r.key().substring(0, 16));
+        row(sb, "Signature", switch (r.signature()) {
+            case NONE -> "Not signed. Compare the checksum with the one of its author.";
+            case SIGNED -> "Signed by " + by + ". Compare the key once; another key is noticed later.";
+            case OTHER_KEY -> "WARNING: " + (r.key().isEmpty() ? "not signed any more" : "signed by " + by + ", not by the key of the version before") + ". Ask its author. If it is right, remove the module and install it again.";
+            case BROKEN -> "WARNING: this file was changed after it was signed. Do not use it.";
+        });
+    }
+
     private String describe(ModuleInfo m) {
         ModuleDescriptor d = m.descriptor();
         StringBuilder sb = new StringBuilder("<html><body style='padding:8px'>");
@@ -398,6 +423,7 @@ public final class ManagerPanel extends JPanel {
         row(sb, "ID", d.id());
         row(sb, "Authors", d.authors().isEmpty() ? "-" : String.join(", ", d.authors()));
         row(sb, "File", m.file().toString());
+        trust(sb, m);
         row(sb, "Main class", d.mainClass());
         row(sb, "Requires", deps(d.depends()));
         row(sb, "Optional", deps(d.softDepends()));
