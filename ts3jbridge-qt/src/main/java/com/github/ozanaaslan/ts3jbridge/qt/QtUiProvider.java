@@ -140,11 +140,30 @@ public final class QtUiProvider implements UiProvider {
         }
     }
 
+    /**
+     * On Linux web pages are drawn without OpenGL. One page in a window makes Qt put the whole window together with OpenGL,
+     * so every blinking cursor in TeamSpeak sends a full picture of it through XWayland to the desktop, and both use the
+     * graphics card for it. Without it only the part that changed is sent. Whoever sets one of these keeps it.
+     */
+    private void drawWithoutOpenGl() {
+        if (!System.getProperty("os.name", "").startsWith("Linux") || Boolean.getBoolean("ts3jbridge.opengl")) {
+            return;
+        }
+        if (System.getenv("QT_QUICK_BACKEND") == null) {
+            io.qt.QtUtilities.putenv("QT_QUICK_BACKEND", "software");
+        }
+        String flags = System.getenv("QTWEBENGINE_CHROMIUM_FLAGS");
+        if (flags == null) {
+            io.qt.QtUtilities.putenv("QTWEBENGINE_CHROMIUM_FLAGS", "--disable-gpu");
+        }
+    }
+
     private void initialize() {
         Thread.currentThread().setContextClassLoader(qtJambiLoader);
         long t0 = System.nanoTime();
         try {
             addMissingParts();
+            drawWithoutOpenGl();
             QCoreApplication instance = QCoreApplication.instance();
             if (instance == null) {
                 fail("the client has no QApplication");
