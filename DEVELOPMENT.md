@@ -17,6 +17,7 @@ How ts3jbridge is built, and the API in short. The full guide is [docs/index.htm
 | `examples/java-showcase/` | Events, menus, docks and panels; part of the package as `example-module.jar` |
 | `examples/effects/` | A complete larger module: effect chains for the microphone and the voices of others. Not part of the package; install `target/effects.jar` |
 | `ts3jbridge-dist/`, `packaging/` | Builds the `.ts3_plugin` installer with a trimmed Java 25 (LTS) runtime |
+| `tools/update-starter.sh` | Puts the current SDK, guide and signing tool into the project ts3jbridge-starter next to this one |
 | `tools/Release.java` | For module authors: makes a key, signs jars, writes the description for updates. The project ts3jbridge-starter has a copy |
 | `ts3client-pluginsdk-26/` | TeamSpeak's plugin SDK. Not part of this repository: CMake downloads it from [TeamSpeak](https://github.com/teamspeak/ts3client-pluginsdk) |
 
@@ -321,7 +322,8 @@ widgets().add("counter", "Counter", server -> column(title("" + n[0]), button("P
 
 [docs/index.html](docs/index.html) is the full guide: a learning game, both API levels, recipes, a
 FAQ and the searchable reference. Open it in a browser. After changing the API or `docs/src`, run
-`java docs/BuildDocs.java`. `DocsTest` runs or compiles every example in it.
+`java docs/BuildDocs.java`. With a folder behind it, that one gets the guide and
+the reference as Markdown. `DocsTest` runs or compiles every example in it.
 
 `preview.cmd my-widget.js` in the plugin folder shows a module in a stand-in window without TeamSpeak
 (Windows; uses the installed client's Qt).

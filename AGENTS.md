@@ -78,7 +78,7 @@ Module Manager show how long events and sound of the module take.
   with Apple chips. Swing cannot be placed inside TeamSpeak's windows on macOS; it opens in windows of its own there.
 - **Never edit generated files** (`*/generated/`, `docs/index.html`). The first are made by `ts3jbridge-codegen` during
   `mvn package`, the second by `java docs/BuildDocs.java`. Commit the result.
-- After changing the SDK, update `docs/src`. The tests run every example in it.
+- After changing the SDK, update `docs/src`, and the starter project with `tools/update-starter.sh`. The tests run every example in it.
 - The API is used by modules of other people: add, but do not rename or remove.
 - An exception must never reach TeamSpeak through JNI, and nothing may block its UI thread.
 - Add a test for what you change. The Qt tests need an installed TeamSpeak client and are skipped without one.

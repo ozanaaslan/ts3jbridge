@@ -12,6 +12,8 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.TreeMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import javax.lang.model.element.Modifier;
 import javax.tools.ToolProvider;
@@ -20,10 +22,13 @@ import javax.tools.ToolProvider;
  * Writes docs/index.html: docs/src/index.html with the learning game (levels.js) and the API reference,
  * which is read from the sources of ts3jbridge-sdk, in one file that needs nothing else. Run it in the
  * project folder after changing the API or the texts: java docs/BuildDocs.java
+ * With a folder behind it, that one also gets the same as Markdown, for coding agents and for searching: guide.md,
+ * api.md (what modules usually need) and sdk.md (TeamSpeak's functions and raw events).
  */
 public class BuildDocs {
 
     private static final TreeMap<String, String> TYPES = new TreeMap<>();
+    private static final TreeMap<String, String> TEXTS = new TreeMap<>();
     private static int members;
 
     public static void main(String[] args) throws Exception {
@@ -47,11 +52,53 @@ public class BuildDocs {
                 .replace("<script src=\"reference.js\"></script>",
                         "<script>\nwindow.REFERENCE = [\n" + String.join(",\n", TYPES.values()) + "\n];\n</script>");
         Files.writeString(Path.of("docs", "index.html"), page.replace("\r\n", "\n"));
+        if (args.length > 0) {
+            Path to = Files.createDirectories(Path.of(args[0]));
+            Files.writeString(to.resolve("guide.md"), markdown(Files.readString(src.resolve("index.html")).replace("\r\n", "\n")));
+            Files.writeString(to.resolve("api.md"), "# API\n\nMade from the sources of the SDK. How to use it is in guide.md.\n" + texts("high"));
+            Files.writeString(to.resolve("sdk.md"), "# TeamSpeak's own functions and raw events\n\nOnly needed for what api.md does not offer.\n" + texts("low"));
+        }
         System.out.println(TYPES.size() + " types, " + members + " members");
+    }
+
+    private static String texts(String area) {
+        return String.join("", TEXTS.subMap(area, area + Character.MAX_VALUE).values());
+    }
+
+    private static final Pattern CODE = Pattern.compile("(?s)<pre(?: data-lang=\"(\\w+)\")?[^>]*>(.*?)</pre>");
+
+    /** The guide without the game and the reference. Knows only the few elements that the guide uses. */
+    private static String markdown(String html) {
+        String s = html.substring(html.indexOf("<main>") + 6, html.indexOf("</main>"))
+                .replaceAll("(?s)<section id=\"(learn|reference)\">.*?</section>", "");
+        List<String> code = new ArrayList<>(); // stays as it is
+        s = CODE.matcher(s).replaceAll(m -> {
+            code.add("\n\n```" + (m.group(1) == null ? "" : m.group(1)) + "\n" + plain(m.group(2)) + "\n```\n\n");
+            return "\u0001" + (code.size() - 1) + "\u0002";
+        });
+        s = Pattern.compile("(?s)\\s*<tr>(.*?)</tr>").matcher(s).replaceAll(m -> {
+            String row = m.group(1).replace("|", "\\|").replaceAll("\\s*\n\\s*", " ").replaceAll("</t[hd]>\\s*<t[hd][^>]*>", " | ").replaceAll("</?t[hd][^>]*>", "");
+            String line = "\n| " + row + " |";
+            return Matcher.quoteReplacement(m.group(1).contains("<th") ? "\n" + line + "\n|" + " --- |".repeat(m.group(1).split("<th").length - 1) : line);
+        });
+        s = s.replaceAll("</table>", "\n").replaceAll("<h1>", "\n\n# ").replaceAll("<h2>", "\n\n## ").replaceAll("<h3[^>]*>", "\n\n### ").replaceAll("</h\\d>", "\n")
+                .replaceAll("<summary>(.*?)</summary>", "\n\n### $1\n").replaceAll("<p[^>]*>", "\n\n").replaceAll("\\s*<li>", "\n- ")
+                .replaceAll("</?(?:b|strong)>", "**").replaceAll("</?code>", "`")
+                .replaceAll("<a href=\"(http[^\"]*)\"[^>]*>(.*?)</a>", "[$2]($1)").replaceAll("(?s)<!--.*?-->", "");
+        s = plain(s);
+        for (int i = 0; i < code.size(); i++) {
+            s = s.replace("\u0001" + i + "\u0002", code.get(i));
+        }
+        return s.replaceAll("[ \\t]+\n", "\n").replaceAll("\n{3,}", "\n\n").strip() + "\n";
+    }
+
+    private static String plain(String html) {
+        return html.replaceAll("</?[a-zA-Z][^>]*>", "").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&nbsp;", " ").replace("&amp;", "&");
     }
 
     private static final class Reader extends TreePathScanner<Void, Void> {
         private final DocTrees docs;
+        private final List<String> lines = new ArrayList<>(); // of the type that is read right now
 
         Reader(DocTrees docs) {
             this.docs = docs;
@@ -104,10 +151,15 @@ public class BuildDocs {
                     }
                 }
             }
+            StringBuilder text = new StringBuilder("\n## " + name + "\n\n`" + kind + " " + pkg + "." + name + "`\n");
+            String about = doc(getCurrentPath());
+            text.append(about.isEmpty() ? "" : "\n" + about + "\n").append(lines.isEmpty() ? "" : "\n").append(String.join("", lines));
+            lines.clear();
             members += out.size();
             String area = pkg.endsWith(".sdk") ? "low" : "high";
             TYPES.put(area + pkg + "." + name, "{\"a\":\"" + area + "\",\"p\":" + json(pkg) + ",\"n\":" + json(name.toString()) + ",\"k\":\"" + kind
                     + "\",\"d\":" + json(doc(getCurrentPath())) + ",\"m\":[" + String.join(",", out) + "]}");
+            TEXTS.put(area + pkg + "." + name, text.toString());
             return super.visitClass(c, v);
         }
 
@@ -122,6 +174,8 @@ public class BuildDocs {
         }
 
         private String member(String signature, TreePath path) {
+            String about = doc(path);
+            lines.add("- `" + signature + "`" + (about.isEmpty() ? "" : ": " + about.replace("\n", " ")) + "\n");
             return "[" + json(signature) + "," + json(doc(path)) + "]";
         }
 
