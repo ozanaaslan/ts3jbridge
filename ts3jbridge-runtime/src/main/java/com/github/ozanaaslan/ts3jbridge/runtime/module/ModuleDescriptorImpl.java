@@ -8,7 +8,7 @@ import java.util.Map;
 import java.util.regex.Pattern;
 
 /** @param autostart false: a file found in the modules folder stays off until the user enables it once
- *  @param updates where the author describes the newest version, empty if nowhere */
+ *  @param updates the repository with the releases, or the address of the description of the newest version; empty if nowhere */
 record ModuleDescriptorImpl(String id, String name, String version, String description, List<String> authors, String mainClass,
                             List<String> depends, List<String> softDepends, boolean autostart, String updates) implements ModuleDescriptor {
 

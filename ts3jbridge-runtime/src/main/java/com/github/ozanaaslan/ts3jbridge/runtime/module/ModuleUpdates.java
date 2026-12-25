@@ -17,13 +17,14 @@ import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.time.Duration;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
 /**
  * Newer versions of modules, without a place that knows them all: the author names an address in module.json
- * ({@code "updates": "https://..."}), and what lies there says which version is the newest. Nobody has to trust that
+ * ({@code "updates": "name/repository"} or {@code "https://..."}), and what lies there says which version is the newest. Nobody has to trust that
  * address: the new file counts only if it is signed with the key that the installed one has. Without a request of the user
  * nothing is asked, since the author's server sees who asks.
  */
@@ -57,7 +58,42 @@ public final class ModuleUpdates {
         if (r.signature() != ModuleTrust.Signature.SIGNED) {
             throw new IOException(r.signature() == ModuleTrust.Signature.NONE ? "it is not signed, so nobody could tell who made the update" : "its signature is wrong");
         }
-        URI at = safe(URI.create(address(m)));
+        IOException first = null;
+        for (URI at : places(address(m), m.descriptor().id())) {
+            try {
+                return check(m, safe(at));
+            } catch (IOException e) {
+                first = first == null ? e : first;
+            }
+        }
+        throw first;
+    }
+
+    /**
+     * Where the description of the newest version may lie. An address that ends with .json is that place. Anything else is a
+     * repository, {@code name/repository} one on GitHub, and the description a file of its newest release.
+     */
+    static List<URI> places(String address, String id) throws IOException {
+        try {
+            String a = address.matches("[\\w.-]+/[\\w.-]+") ? "https://github.com/" + address : address;
+            URI u = URI.create(a);
+            if (u.getHost() == null || u.getPath() == null) {
+                throw new IOException("the address of its updates is neither a repository nor an https address");
+            }
+            if (u.getPath().endsWith(".json") || u.getRawQuery() != null) {
+                return List.of(u);
+            }
+            String repo = a.replaceAll("#.*", "").replaceAll("/+$", "").replaceAll("\\.git$", "");
+            URI github = URI.create(repo + "/releases/latest/download/" + id + ".json");
+            return "github.com".equalsIgnoreCase(u.getHost()) ? List.of(github)
+                    : List.of(URI.create(repo + "/releases/download/latest/" + id + ".json"), // Forgejo, Gitea, Codeberg
+                            URI.create(repo + "/-/releases/permalink/latest/downloads/" + id + ".json"), github); // GitLab; others
+        } catch (IllegalArgumentException e) {
+            throw new IOException("the address of its updates is wrong");
+        }
+    }
+
+    private Optional<Update> check(ModuleInfo m, URI at) throws IOException {
         ByteArrayOutputStream text = new ByteArrayOutputStream();
         get(at, text, MOST_TEXT);
         Object root;

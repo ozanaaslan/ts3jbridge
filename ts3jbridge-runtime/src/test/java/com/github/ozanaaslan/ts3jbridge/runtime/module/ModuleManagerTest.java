@@ -16,6 +16,7 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.jar.JarOutputStream;
 import java.util.zip.ZipEntry;
 import org.junit.jupiter.api.BeforeEach;
@@ -198,6 +199,47 @@ class ModuleManagerTest {
 
         } finally {
             server.stop(0);
+        }
+    }
+
+    @Test
+    void updatesFromRepositories() throws Exception {
+        assertEquals(List.of(java.net.URI.create("https://github.com/me/mine/releases/latest/download/m.json")), ModuleUpdates.places("me/mine", "m"));
+        assertEquals(ModuleUpdates.places("me/mine", "m"), ModuleUpdates.places("https://github.com/me/mine.git", "m"));
+        assertEquals(List.of(java.net.URI.create("https://a.example/x/m.json")), ModuleUpdates.places("https://a.example/x/m.json", "m"));
+        assertTrue(ModuleUpdates.places("https://codeberg.org/me/mine/", "m").contains(java.net.URI.create("https://codeberg.org/me/mine/releases/download/latest/m.json")));
+        assertTrue(ModuleUpdates.places("https://gitlab.com/group/sub/mine", "m").contains(java.net.URI.create("https://gitlab.com/group/sub/mine/-/releases/permalink/latest/downloads/m.json")));
+        for (String wrong : new String[] {"mine", "a b/c", "../x/y", "https:///x"}) {
+            assertThrows(IOException.class, () -> ModuleUpdates.places(wrong, "m"), wrong);
+        }
+
+        tool(true, "keytool", "-genkeypair", "-alias", "author", "-keyalg", "EC", "-dname", "CN=nova", "-storetype", "PKCS12", "-keystore", folder.resolve("nova").toString(), "-storepass", "testtest");
+        Path site = Files.createDirectories(folder.resolve("site"));
+        for (String newest : new String[] {"/me/mine/releases/download/latest/", "/me/mine/-/releases/permalink/latest/downloads/", "/me/mine/releases/latest/download/"}) {
+            var server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+            server.createContext("/", x -> { // everything else is a page for people, as at GitLab without a login
+                String path = x.getRequestURI().getPath();
+                byte[] b = path.startsWith(newest) ? Files.readAllBytes(site.resolve(path.substring(newest.length()))) : "<html>Sign in</html>".getBytes();
+                x.sendResponseHeaders(200, b.length);
+                x.getResponseBody().write(b);
+                x.close();
+            });
+            server.start();
+            try {
+                String more = ",\"updates\":\"http://127.0.0.1:" + server.getAddress().getPort() + "/me/mine\"";
+                ModuleManager manager = manager();
+                ModuleUpdates updates = new ModuleUpdates(manager);
+                release(site, "1.0", "nova", more);
+                manager.install(site.resolve("m.jar"));
+                assertTrue(updates.check(manager.find("m").orElseThrow()).isEmpty());
+                release(site, "1.1", "nova", more);
+                updates.install(updates.check(manager.find("m").orElseThrow()).orElseThrow());
+                assertEquals("1.1", manager.find("m").orElseThrow().descriptor().version());
+                manager.remove("m");
+                manager.disableAll();
+            } finally {
+                server.stop(0);
+            }
         }
     }
 
