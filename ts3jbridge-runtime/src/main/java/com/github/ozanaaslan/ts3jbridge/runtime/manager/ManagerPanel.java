@@ -271,16 +271,20 @@ public final class ManagerPanel extends JPanel {
 
     private void lookForUpdates(JButton button) {
         List<ModuleInfo> asked = modules.all().stream().filter(ModuleUpdates::offered).toList();
-        if (asked.isEmpty()) {
-            setStatus("None of your modules says where its updates are");
-            return;
-        }
         button.setEnabled(false);
-        setStatus("Asking for updates of " + asked.size() + " module(s)…");
+        setStatus("Asking for updates of ts3jbridge and " + asked.size() + " module(s)…");
         Thread.ofVirtual().start(() -> {
             ModuleUpdates updates = new ModuleUpdates(modules);
             List<ModuleUpdates.Update> found = new ArrayList<>();
             List<String> failed = new ArrayList<>();
+            String plugin = null;
+            try {
+                plugin = "dev".equals(runtime.runtimeVersion()) ? null
+                        : ModuleUpdates.plugin(runtime.runtimeVersion(), java.net.URI.create(ModuleUpdates.PLUGIN)).orElse(null);
+            } catch (IOException | RuntimeException ex) {
+                failed.add("ts3jbridge (" + reason(ex) + ")");
+            }
+            String newPlugin = plugin;
             for (ModuleInfo m : asked) {
                 try {
                     updates.check(m).ifPresent(found::add);
@@ -291,7 +295,17 @@ public final class ManagerPanel extends JPanel {
             SwingUtilities.invokeLater(() -> {
                 button.setEnabled(true);
                 String problems = failed.isEmpty() ? "" : ". Not possible: " + String.join(", ", failed);
-                setStatus((found.isEmpty() ? "No updates" : found.size() + " update(s)") + problems);
+                setStatus((newPlugin != null ? "ts3jbridge " + newPlugin + " is there. " : "")
+                        + (found.isEmpty() ? newPlugin != null ? "No updates of modules" : "No updates" : found.size() + " update(s) of modules") + problems);
+                if (newPlugin != null && JOptionPane.showConfirmDialog(this, "<html><body style='width:360px'><b>ts3jbridge " + esc(newPlugin) + "</b> is there, you have "
+                        + esc(runtime.runtimeVersion()) + ".<br><br>Open the page with the download? Close TeamSpeak before you install it. Your modules and settings stay.</body></html>",
+                        "A new version of ts3jbridge", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) == JOptionPane.OK_OPTION) {
+                    try {
+                        Desktop.getDesktop().browse(java.net.URI.create(ModuleUpdates.PLUGIN));
+                    } catch (IOException | RuntimeException ex) {
+                        setStatus("The download is at " + ModuleUpdates.PLUGIN);
+                    }
+                }
                 if (!found.isEmpty() && wants(found)) {
                     op("Updating " + found.size() + " module(s)", () -> {
                         List<String> bad = new ArrayList<>();

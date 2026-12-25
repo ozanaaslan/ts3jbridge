@@ -244,6 +244,30 @@ class ModuleManagerTest {
     }
 
     @Test
+    void newVersionOfThePluginItself() throws Exception {
+        var server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        String[] to = {"/x/releases/tag/v0.2.0"};
+        server.createContext("/", x -> {
+            x.getResponseHeaders().add("Location", to[0]);
+            x.sendResponseHeaders(to[0].isEmpty() ? 404 : 302, -1);
+            x.close();
+        });
+        server.start();
+        try {
+            var at = java.net.URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/x/releases/latest");
+            assertEquals("0.2.0", ModuleUpdates.plugin("0.1.0", at).orElseThrow());
+            assertEquals("0.2.0", ModuleUpdates.plugin("0.2.0-SNAPSHOT", at).orElseThrow());
+            assertTrue(ModuleUpdates.plugin("0.2.0", at).isEmpty());
+            to[0] = "/x/releases"; // none yet
+            assertTrue(ModuleUpdates.plugin("0.1.0", at).isEmpty());
+            to[0] = "";
+            assertTrue(refused(() -> ModuleUpdates.plugin("0.1.0", at)).contains("404"));
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
     void whatIsNotSignedGetsNoUpdates() throws Exception {
         ModuleManager manager = manager();
         manager.install(jar(folder.resolve("m.jar"), "1", ",\"updates\":\"https://example.invalid/m.json\""));

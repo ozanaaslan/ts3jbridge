@@ -7,6 +7,13 @@ You write it in **JavaScript** (one file, nothing to build) or in **Java** (with
 [Why](#why-this-exists) · [Install](#install) · [Your first module](#your-first-module-in-two-minutes) · [What is possible](#what-modules-can-do) ·
 [Java](#modules-in-java) · [How it works](#how-it-works) · [Build it yourself](#build-it-yourself) · [Questions](#questions)
 
+| Repository | What it is |
+|---|---|
+| **ts3jbridge** (this one) | The plugin, the SDK, the guide and examples |
+| [ts3jbridge-modules](https://github.com/ozanaaslan/ts3jbridge-modules) | Finished modules: Reworked Chat, Video, Soundboard, Whiteboard, Noise Cancelling, Subtitles and more |
+| [ts3jbridge-shadow](https://github.com/ozanaaslan/ts3jbridge-shadow) | Private calls, and voice servers of your own, also with Docker |
+| [ts3jbridge-starter](https://github.com/ozanaaslan/ts3jbridge-starter) | A project to begin a module of your own in Java |
+
 > This is a community project. It is not made, supported or endorsed by TeamSpeak.
 
 ## Why this exists

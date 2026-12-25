@@ -52,6 +52,26 @@ public final class ModuleUpdates {
         return m.descriptor() instanceof ModuleDescriptorImpl d ? d.updates() : "";
     }
 
+    public static final String PLUGIN = "https://github.com/ozanaaslan/ts3jbridge/releases/latest";
+
+    /** The version of ts3jbridge itself that is newer than this one, if there is one. Takes a while. */
+    public static Optional<String> plugin(String now, URI newest) throws IOException {
+        try (HttpClient c = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).connectTimeout(Duration.ofSeconds(10)).build()) {
+            // The address of the newest release leads to the one of its tag; without a release to the list of all.
+            HttpResponse<Void> r = c.send(HttpRequest.newBuilder(newest).timeout(Duration.ofSeconds(20)).header("User-Agent", "ts3jbridge").build(),
+                    HttpResponse.BodyHandlers.discarding());
+            String to = r.headers().firstValue("Location").orElse("");
+            if (r.statusCode() / 100 != 3) {
+                throw new IOException(newest.getHost() + " answers " + r.statusCode());
+            }
+            var tag = java.util.regex.Pattern.compile("/releases/tag/v(\\d[\\w.-]*)$").matcher(to);
+            return tag.find() && compare(tag.group(1), now) > 0 ? Optional.of(tag.group(1)) : Optional.empty();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException("interrupted");
+        }
+    }
+
     /** Asks the author's address. Takes a while. Empty if this is the newest version. */
     public Optional<Update> check(ModuleInfo m) throws IOException {
         ModuleTrust.Report r = modules.trust(m).orElseThrow(() -> new IOException("its file cannot be read"));
