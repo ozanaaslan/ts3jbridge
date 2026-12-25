@@ -19,6 +19,7 @@ jobs:
   publish:
     # GitHub Pages needs a public repository on free accounts.
     if: ${{ !github.event.repository.private }}
+    if: github.event.repository.has_pages # GitHub Pages has to be switched on first, under Settings > Pages
     runs-on: ubuntu-latest
     environment:
       name: github-pages
