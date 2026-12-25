@@ -46,7 +46,7 @@ And if you need the full power one day, the complete plugin SDK is still there, 
 
 | System | State |
 |---|---|
-| **Windows** | In use with TeamSpeak 3.6.2, so far under its earlier name |
+| **Windows** | In use with TeamSpeak 3.6.2 |
 | **Linux** | Starts and works in TeamSpeak 3.6.2 on Ubuntu 24.04, not yet tried on a server with other people |
 | **macOS** | For Intel and Apple chips (with Rosetta, like TeamSpeak 3 itself). Prepared, but nobody has tried it in a real client yet. Reports are welcome |
 
@@ -100,8 +100,12 @@ server. Saved files are loaded again by themselves.
 | **Window** | widgets, menus, toolbar buttons, docks, tabs, right-click entries, hotkeys |
 | **Sound** | effects for your voice or that of others, sound clips, voices from different directions |
 | **Server** | channels, groups, permissions, bans and files, each with a clear answer if something fails |
+| **A place of your own** | tabs that look and work like a TeamSpeak server, web pages in docks, a page over the chat |
 | **Between people** | send data to the same module at other people's clients |
 | **Everything else** | the complete TeamSpeak plugin SDK, one to one |
+
+**Ready to use:** larger modules such as a soundboard, noise cancelling, video and a new chat are in
+[ts3jbridge-modules](https://github.com/ozanaaslan/ts3jbridge-modules).
 
 **Learn it:** the [guide](docs/index.html) has a small learning game, recipes, an FAQ and a searchable reference. GitHub shows
 only its source, so download the file and open it in a browser; it is also in the plugin folder under `ts3jbridge/docs`.
@@ -135,6 +139,9 @@ public final class Hello extends Module {
 
 **With a coding agent:** [AGENTS.md](AGENTS.md) tells it how modules work and what usually goes wrong. The starter has a short
 version of it.
+
+**Publish it:** sign your module with your own key and name an address for updates. People click **Check for updates** in the Module
+Manager, which only takes files with the same key. There is no central place. The starter does both with one click.
 
 ## How it works
 
@@ -189,6 +196,12 @@ In the Module Manager: a failed module shows the reason. Details are in the tab 
 
 Select it in the Module Manager. **Usage** shows how much of the processor it takes, how long its events and sound effects last, and
 its threads, errors and files. Memory cannot be told apart by module.
+</details>
+
+<details><summary><b>How do I know that a module is what its author made?</b></summary>
+
+Its details in the Module Manager show the SHA-256 checksum and the key it is signed with. Compare them with what the author
+published. ts3jbridge remembers the key and refuses a version with another one.
 </details>
 
 <details><summary><b>Do other people need the plugin too?</b></summary>

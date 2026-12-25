@@ -555,7 +555,13 @@ teamSpeak().servers().current().ifPresent(s -&gt; s.currentChannel().clients().f
 teamSpeak().servers().current().ifPresent(s -&gt; s.currentChannel().clients().forEach(c -&gt; ui().badge(c).show(new java.awt.image.BufferedImage(60, 48, 2))));   // small symbols behind their names</pre>
 </div>
 <p class="note">TeamSpeak reads right-click menus and hotkeys only once, when it starts. New entries appear after a restart. The user picks the key in the hotkey settings.</p>
-<p>Swing content takes on TeamSpeak's colours and font. Widgets are easier for small things, Swing is for windows of your own.</p>
+<p>Swing content takes on TeamSpeak's colours and font. Widgets are easier for small things, Swing is for windows of your own. The class <code>Look</code> has flat buttons, switches, sliders, lists and cards that follow the skin, light or dark:</p>
+<pre data-lang="java">ui().window("My window", 300, 120, () -&gt; {
+    var p = new javax.swing.JPanel();
+    p.add(new Look.Toggle("Loud", true));
+    p.add(new Look.Flat("Go", true, () -&gt; show("Went")));
+    return p;
+});</pre>
 <p><code>webDock</code> uses the browser that comes with TeamSpeak. It is of 2020 (Chromium 83), and the page cannot load anything from the internet. Ask <code>ui().hasBrowser()</code> first. Don't use web workers: they crash the browser of TeamSpeak for Linux.</p>
 </section>
 
