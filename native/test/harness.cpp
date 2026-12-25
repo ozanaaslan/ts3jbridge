@@ -319,6 +319,7 @@ bool runSession(const char* path, int round) {
 }  // namespace
 
 int main(int argc, char** argv) {
+    std::setvbuf(stdout, nullptr, _IONBF, 0); // so that everything is seen if it hangs
     if (argc < 2) {
         std::fprintf(stderr, "usage: %s <plugin library>\n", argv[0]);
         return 2;
