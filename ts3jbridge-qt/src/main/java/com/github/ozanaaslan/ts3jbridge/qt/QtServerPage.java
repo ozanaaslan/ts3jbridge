@@ -617,6 +617,16 @@ final class QtServerPage implements ServerPage, QtUiProvider.Element {
         if (from != null) {
             QtUiProvider.call(owner, () -> entries.addAll(from.apply(id)));
         }
+        if (id.equals(TAB)) {
+            entries.add(Item.LINE);
+            entries.add(Item.of("Close\tCtrl+W", () -> {
+                Runnable to = close;
+                if (to != null) {
+                    to.run();
+                }
+            }).icon("close_button"));
+            entries.add(Item.of("Close All Tabs but This", () -> onUi(this::closeOthers)).icon("close_button"));
+        }
         if (opened != null && QtUiProvider.alive(opened)) {
             opened.dispose();
         }
@@ -652,6 +662,17 @@ final class QtServerPage implements ServerPage, QtUiProvider.Element {
                 items.get(i).setExpanded(false);
             }
         }
+    }
+
+    /** As if the user clicked every other X: the client asks for servers that are still connected. */
+    private void closeOthers() {
+        List<QWidget> all = new ArrayList<>();
+        for (int i = 0; i < tabs.count(); i++) {
+            if (tabs.widget(i) != page) {
+                all.add(tabs.widget(i));
+            }
+        }
+        all.forEach(view -> ServerShell.close(tabs, view));
     }
 
     private void fill(QMenu into, List<Item> entries) {
@@ -1130,7 +1151,7 @@ final class QtServerPage implements ServerPage, QtUiProvider.Element {
     /** The right and the middle mouse button on our tab: TeamSpeak expects one of its servers there. */
     private boolean tab(QEvent event) {
         if (event instanceof QContextMenuEvent c && tabs.tabBar().tabAt(c.pos()) == tabs.indexOf(page)) {
-            menu("", c.globalPos());
+            menu(TAB, c.globalPos());
             return true;
         }
         // by value: the middle button has two names in Qt, and thereby two constants

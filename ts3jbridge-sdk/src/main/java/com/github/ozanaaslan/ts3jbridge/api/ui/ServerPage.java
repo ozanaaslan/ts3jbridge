@@ -230,7 +230,13 @@ public interface ServerPage {
      */
     WebPanel cover(Path page);
 
-    /** Gives the entries for a right click on the row with this ID, or on the tab or an empty place (then the ID is empty). */
+    /** In place of a row: the tab itself. */
+    String TAB = "tab";
+
+    /**
+     * Gives the entries for a right click on the row with this ID, on an empty place (then the ID is empty), or on the tab
+     * ({@link #TAB}). The tab's menu ends with "Close" and "Close All Tabs but This" by itself; "Close" calls {@link #onClose}.
+     */
     ServerPage onMenu(Function<String, List<Item>> entries);
 
     /** Gets the ID of a row that is double-clicked, as people do to switch the channel. */

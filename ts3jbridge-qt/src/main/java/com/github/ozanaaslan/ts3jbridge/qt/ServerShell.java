@@ -78,12 +78,18 @@ final class ServerShell {
         info.show();
         tabs.setTabText(i, title);
         tabs.setTabIcon(i, icon);
-        if (close && tabs.count() > 1) {
-            for (QTabBar.ButtonPosition side : QTabBar.ButtonPosition.values()) {
-                if (tabs.tabBar().tabButton(i, side) instanceof QAbstractButton x) {
-                    x.click(); // the client also forgets the connection then
-                    return;
-                }
+        if (close) {
+            close(tabs, view);
+        }
+    }
+
+    /** Clicks the X of a tab, so that the client also forgets the connection. The last tab has none and stays. */
+    static void close(QTabWidget tabs, QWidget view) {
+        int i = !QtUiProvider.alive(view) || !QtUiProvider.alive(tabs) || tabs.count() < 2 ? -1 : tabs.indexOf(view);
+        for (QTabBar.ButtonPosition side : i < 0 ? new QTabBar.ButtonPosition[0] : QTabBar.ButtonPosition.values()) {
+            if (tabs.tabBar().tabButton(i, side) instanceof QAbstractButton x) {
+                x.click();
+                return;
             }
         }
     }
