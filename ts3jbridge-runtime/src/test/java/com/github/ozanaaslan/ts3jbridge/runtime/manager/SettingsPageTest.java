@@ -75,6 +75,11 @@ class SettingsPageTest {
             } catch (java.io.IOException e) {
                 throw new java.io.UncheckedIOException(e);
             }
+            try {
+                Thread.sleep(1500); // a slow computer: the pause after typing is over, but its event still waits
+            } catch (InterruptedException e) {
+                throw new IllegalStateException(e);
+            }
             page.show(null); // the user picks another module right after typing
         });
         assertEquals(List.of(false, "Hi", 6, "Private message"), List.of(on.get(), text.get(), pause.get(), where.get()));

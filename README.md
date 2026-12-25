@@ -105,7 +105,8 @@ server. Saved files are loaded again by themselves.
 | **Everything else** | the complete TeamSpeak plugin SDK, one to one |
 
 **Ready to use:** larger modules such as a soundboard, noise cancelling, video and a new chat are in
-[ts3jbridge-modules](https://github.com/ozanaaslan/ts3jbridge-modules).
+[ts3jbridge-modules](https://github.com/ozanaaslan/ts3jbridge-modules), private calls and voice servers of your own in
+[ts3jbridge-shadow](https://github.com/ozanaaslan/ts3jbridge-shadow).
 
 **Learn it:** the [guide](docs/index.html) has a small learning game, recipes, an FAQ and a searchable reference. GitHub shows
 only its source, so download the file and open it in a browser; it is also in the plugin folder under `ts3jbridge/docs`.

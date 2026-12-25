@@ -124,16 +124,25 @@ final class SettingsPage extends JPanel {
     private JTextField textField(SettingsImpl.Item<?> item) {
         JTextField field = new JTextField((String) item.get(), 24);
         field.setMinimumSize(new Dimension(120, field.getPreferredSize().height));
-        Timer pause = new Timer(TYPING_PAUSE_MS, e -> change(item, field.getText()));
+        boolean[] typed = {false}; // the timer does not tell: it counts as stopped before its action has run
+        Runnable save = () -> {
+            if (typed[0]) {
+                typed[0] = false;
+                change(item, field.getText());
+            }
+        };
+        Timer pause = new Timer(TYPING_PAUSE_MS, e -> save.run());
         pause.setRepeats(false);
         field.getDocument().addDocumentListener(new DocumentListener() {
             @Override
             public void insertUpdate(DocumentEvent e) {
+                typed[0] = true;
                 pause.restart();
             }
 
             @Override
             public void removeUpdate(DocumentEvent e) {
+                typed[0] = true;
                 pause.restart();
             }
 
@@ -145,10 +154,8 @@ final class SettingsPage extends JPanel {
         Runnable before = unsavedText;
         unsavedText = () -> {
             before.run();
-            if (pause.isRunning()) {
-                pause.stop();
-                change(item, field.getText());
-            }
+            pause.stop();
+            save.run();
         };
         return field;
     }
