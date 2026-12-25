@@ -27,6 +27,7 @@ jobs:
             # bundled Java have to run as x64 too, so this needs an Intel runner.
             java-arch: x64
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
 
     steps:
       - uses: actions/checkout@v4
@@ -66,7 +67,12 @@ jobs:
         shell: bash
         run: |
           case "${{ matrix.platform }}" in win64) ext=dll;; mac) ext=dylib;; *) ext=so;; esac
-          build/out/ts3jbridge_harness ts3jbridge-dist/target/stage/plugins/ts3jbridge_${{ matrix.platform }}.$ext
+          build/out/ts3jbridge_harness ts3jbridge-dist/target/stage/plugins/ts3jbridge_${{ matrix.platform }}.$ext &
+          pid=$!
+          if [ "${{ matrix.platform }}" = mac ]; then # it needs seconds; if it hangs, show where
+            (sleep 180; kill -0 $pid 2>/dev/null && { sample $pid 2 -mayDie | head -400; kill -9 $pid; }) &
+          fi
+          wait $pid
 
       - name: Collect what module authors need
         if: matrix.platform == 'linux_amd64'
@@ -112,6 +118,7 @@ jobs:
     name: mac on an Apple chip (Rosetta)
     needs: build
     runs-on: macos-15
+    timeout-minutes: 15
     steps:
       - uses: actions/download-artifact@v4
         with:
