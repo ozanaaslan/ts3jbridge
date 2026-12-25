@@ -59,6 +59,21 @@ final class Sections {
         return out;
     }
 
+    /** Marks the pages of modules that look like those of a server. */
+    static final String OWN = "ts3jbridgePage";
+
+    /** The server views, and the pages of modules that are built like them. */
+    static List<QWidget> infoViews(QMainWindow main) {
+        List<QWidget> out = serverViews(main);
+        QTabWidget manager = serverViewManager(main);
+        for (int i = 0; manager != null && i < manager.count(); i++) {
+            if (manager.widget(i) != null && Boolean.TRUE.equals(manager.widget(i).property(OWN))) {
+                out.add(manager.widget(i));
+            }
+        }
+        return out;
+    }
+
     /** The connection ID of a server view, 0 if unknown. */
     static long connection(QWidget serverView) {
         return serverView.property("scHandlerID") instanceof Number n ? n.longValue() : 0;

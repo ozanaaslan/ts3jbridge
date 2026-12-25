@@ -43,43 +43,99 @@ public interface ServerPage {
         BAD
     }
 
+    /** The colour of a value in the information, as in TeamSpeak's own. */
+    enum Mark {
+        NORMAL,
+        /** Properties, such as those of a channel. */
+        HIGHLIGHT,
+        IMPORTANT
+    }
+
+    /**
+     * A line below a name in the information, such as a group.
+     *
+     * @param picture in front of it, or null
+     * @param icon    otherwise the name of one in TeamSpeak's icon pack, such as {@code input_muted}, or empty
+     */
+    record Line(Path picture, String icon, String text) {}
+
+    /**
+     * Something about a row that is shown beside the tree while it is selected.
+     *
+     * @param name  may be empty if there are lines
+     * @param lines instead of the value, each below the other; else empty
+     */
+    record Detail(String name, String value, Mark mark, List<Line> lines) {
+        /** Some room between two of them. */
+        public static final Detail GAP = new Detail("", "", Mark.NORMAL, List.of());
+
+        public static Detail of(String name, String value) {
+            return new Detail(name, value, Mark.NORMAL, List.of());
+        }
+
+        public static Detail of(String name, String value, Mark mark) {
+            return new Detail(name, value, mark, List.of());
+        }
+
+        public static Detail list(String name, List<Line> lines) {
+            return new Detail(name, String.join(", ", lines.stream().map(Line::text).toList()), Mark.NORMAL, List.copyOf(lines));
+        }
+    }
+
     /**
      * A line of the tree.
      *
      * @param id    of your choice, different for each row
      * @param depth 0 for the server, 1 for its channels, and so on; at most one more than the row above
      * @param bold  as for the user themself
-     * @param info  names and values that are shown beside the tree while it is selected, in their order
+     * @param info  what is shown beside the tree while it is selected, in this order
      * @param picture shown below them, such as an avatar; null for none
      * @param description shown below that, with BB code as in TeamSpeak and simple HTML; empty for none
      * @param icons small pictures at the end of the line, such as those of groups
      */
-    record Row(String id, int depth, Icon icon, String text, boolean bold, Map<String, String> info, Path picture, String description, List<Path> icons) {
-        public Row(String id, int depth, Icon icon, String text, boolean bold, Map<String, String> info, Path picture, String description) {
+    record Row(String id, int depth, Icon icon, String text, boolean bold, List<Detail> info, Path picture, String description, List<Path> icons) {
+        public Row(String id, int depth, Icon icon, String text, boolean bold, List<Detail> info, Path picture, String description) {
             this(id, depth, icon, text, bold, info, picture, description, List.of());
         }
 
-        public Row(String id, int depth, Icon icon, String text, boolean bold, Map<String, String> info, Path picture) {
-            this(id, depth, icon, text, bold, info, picture, "");
+        public Row(String id, int depth, Icon icon, String text, boolean bold, List<Detail> info) {
+            this(id, depth, icon, text, bold, info, null, "");
         }
 
+        /** With names and values. */
         public Row(String id, int depth, Icon icon, String text, boolean bold, Map<String, String> info) {
-            this(id, depth, icon, text, bold, info, null, "");
+            this(id, depth, icon, text, bold, info.entrySet().stream().map(e -> Detail.of(e.getKey(), e.getValue())).toList());
+        }
+
+        /** The value with this name in the information, or null. */
+        public String info(String name) {
+            return info.stream().filter(d -> !name.isEmpty() && d.name().equals(name)).map(Detail::value).findFirst().orElse(null);
         }
     }
 
-    /** An entry of a context menu. With entries in {@code more} it is a menu itself. */
-    record Item(String text, boolean checked, Runnable action, List<Item> more) {
+    /**
+     * An entry of a context menu. With entries in {@code more} it is a menu itself.
+     *
+     * @param icon the name of one in TeamSpeak's icon pack, such as {@code channel_create} or {@code poke}, or empty
+     */
+    record Item(String text, String icon, boolean checked, Runnable action, List<Item> more) {
+        /** A line between groups of entries. */
+        public static final Item LINE = of("", () -> { });
+
         public static Item of(String text, Runnable action) {
-            return new Item(text, false, action, List.of());
+            return new Item(text, "", false, action, List.of());
         }
 
         public static Item check(String text, boolean checked, Runnable action) {
-            return new Item(text, checked, action, List.of());
+            return new Item(text, "", checked, action, List.of());
         }
 
         public static Item menu(String text, List<Item> more) {
-            return new Item(text, false, () -> { }, more);
+            return new Item(text, "", false, () -> { }, more);
+        }
+
+        public Item icon(String name) {
+            return new Item(text, name, checked, action, more);
         }
     }
 

@@ -42,8 +42,11 @@ final class ClientIcons {
     }
 
     private final Map<ServerPage.Icon, QIcon> icons = new EnumMap<>(ServerPage.Icon.class);
+    private final Map<String, java.util.Optional<QIcon>> named = new java.util.HashMap<>();
+    private final double scale;
 
     ClientIcons(double scale) {
+        this.scale = scale;
         List<String> places = QDir.searchPaths("iconpath"); // set by the client
         if (!places.isEmpty()) {
             try (Pack pack = new Pack(places.get(0))) {
@@ -62,6 +65,24 @@ final class ClientIcons {
             icons.computeIfAbsent(i, ClientIcons::drawn);
         }
         icons.put(ServerPage.Icon.SPACER, new QIcon());
+    }
+
+    /** One by its name in the pack, such as "channel_create", or null. */
+    QIcon named(String name) {
+        if (!name.matches("[a-z0-9_]{1,60}")) {
+            return null;
+        }
+        return named.computeIfAbsent(name, n -> {
+            List<String> places = QDir.searchPaths("iconpath");
+            if (places.isEmpty()) {
+                return java.util.Optional.empty();
+            }
+            try (Pack pack = new Pack(places.get(0))) {
+                return java.util.Optional.ofNullable(pack.icon(new String(pack.read("settings.ini"), StandardCharsets.UTF_8), n.toUpperCase(Locale.ROOT), scale));
+            } catch (IOException | RuntimeException e) {
+                return java.util.Optional.empty();
+            }
+        }).orElse(null);
     }
 
     QIcon get(ServerPage.Icon icon) {

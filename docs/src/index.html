@@ -558,7 +558,7 @@ page.setRows(java.util.List.of(
         new ServerPage.Row("p1", 2, ServerPage.Icon.TALKING, "Mia", true, java.util.Map.of())));   // call it again whenever something changes
 page.onActivate(id -&gt; page.event(ServerPage.Tone.NORMAL, "Double click on " + id))
         .onDrag((from, to) -&gt; page.event(ServerPage.Tone.GOOD, from + " goes to " + to))
-        .onMenu(id -&gt; java.util.List.of(ServerPage.Item.of("Hello", () -&gt; page.message("Mia", false, "Hello!"))))
+        .onMenu(id -&gt; java.util.List.of(ServerPage.Item.of("Hello", () -&gt; page.message("Mia", false, "Hello!")).icon("poke")))   // with an icon of TeamSpeak
         .onMuteButton(speakers -&gt; page.setMuted(!speakers, speakers))
         .onClose(page::remove);
 

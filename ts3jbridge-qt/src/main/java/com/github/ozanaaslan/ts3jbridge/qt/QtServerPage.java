@@ -39,6 +39,8 @@ import io.qt.widgets.QTreeView;
 import io.qt.widgets.QTreeWidget;
 import io.qt.widgets.QTreeWidgetItem;
 import io.qt.widgets.QWidget;
+import io.qt.gui.QIcon;
+import io.qt.widgets.QVBoxLayout;
 import java.nio.file.Path;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
@@ -155,6 +157,12 @@ final class QtServerPage implements ServerPage, QtUiProvider.Element {
             private int wide;
 
             @Override
+            public Object loadResource(int type, QUrl name) {
+                QIcon icon = "tsicon".equals(name.scheme()) ? icons.named(name.path()) : "tsrow".equals(name.scheme()) ? icons.get(Icon.valueOf(name.path())) : null;
+                return icon == null ? super.loadResource(type, name) : icon.pixmap(16, 16);
+            }
+
+            @Override
             protected void resizeEvent(QResizeEvent e) {
                 super.resizeEvent(e);
                 if (width() != wide && banner != null) {
@@ -181,8 +189,14 @@ final class QtServerPage implements ServerPage, QtUiProvider.Element {
                 info.setFont(other.font());
             }
         }
-        page.addWidget(treeFirst ? tree : info);
-        page.addWidget(treeFirst ? info : tree);
+        QWidget side = new QWidget(); // with a layout, as in the client: the widgets go into it
+        QVBoxLayout sideLayout = new QVBoxLayout(side);
+        sideLayout.setContentsMargins(0, 0, 0, 0);
+        sideLayout.setSpacing(2);
+        sideLayout.addWidget(info);
+        page.setProperty(Sections.OWN, true);
+        page.addWidget(treeFirst ? tree : side);
+        page.addWidget(treeFirst ? side : tree);
         page.setSizes(views.isEmpty() || !(views.get(0) instanceof QSplitter other) || other.sizes().size() != 2 ? List.of(500, 500) : other.sizes());
         info.document().setDefaultStyleSheet(style);
 
@@ -436,21 +450,44 @@ final class QtServerPage implements ServerPage, QtUiProvider.Element {
         }
         if (i >= 0 && i < rows.size()) {
             Row r = rows.get(i);
-            html.append("<div class=\"InfoFrame_Title\"><span class=\"TextMessage_UserLink\">&nbsp;").append(plain(r.text()))
-                    .append("&nbsp;</span></div><hr /><table class=\"InfoFrame_Table\">");
-            r.info().forEach((name, value) -> html.append("<tr><td class=\"Label\">").append(plain(name)).append(":</td><td>").append(plain(value)).append("</td></tr>"));
+            boolean channel = r.icon().name().startsWith("CHANNEL") || r.icon() == Icon.SPACER;
+            html.append("<div class=\"InfoFrame_Title\">").append(channel && !r.icons().isEmpty() ? picture(r.icons().get(0)) + "&nbsp;" : channel && r.icon() != Icon.SPACER ? "<img src=\"tsrow:" + r.icon() + "\" />&nbsp;" : "")
+                    .append("<span class=\"TextMessage_").append(channel ? "Channel" : r.icon() == Icon.SERVER ? "Server" : "User").append("Link\">").append(plain(r.text()))
+                    .append("</span></div><hr /><table class=\"InfoFrame_Table\">");
+            r.info().forEach(d -> html.append(d == Detail.GAP ? "</table><br /><table class=\"InfoFrame_Table\">" : detail(d)));
             html.append("</table>");
             if (r.picture() != null) {
                 html.append("<p><img src=\"").append(plain(r.picture().toUri().toString())).append("\" /></p>");
             }
             if (!r.description().isEmpty()) {
-                html.append("<hr />").append(Markup.html(r.description()));
+                html.append("<br /><table class=\"InfoFrame_Table\" width=\"100%\"><tr><td class=\"Label\">Description:</td></tr><tr><td><br />")
+                        .append(Markup.html(r.description())).append("</td></tr></table>");
             }
         }
         if (!html.toString().equals(shownInfo)) {
             shownInfo = html.toString();
             info.setHtml(shownInfo);
         }
+    }
+
+    private static String picture(Path file) {
+        return "<img src=\"" + plain(file.toUri().toString()) + "\" width=\"16\" height=\"16\" />";
+    }
+
+    private String detail(Detail d) {
+        if (d.lines().isEmpty()) {
+            return "<tr><td class=\"Label\">" + plain(d.name()) + ":</td><td" + switch (d.mark()) {
+                case HIGHLIGHT -> " class=\"Highlight\"";
+                case IMPORTANT -> " class=\"Important\"";
+                case NORMAL -> "";
+            } + ">" + plain(d.value()) + "</td></tr>";
+        }
+        StringBuilder all = new StringBuilder(d.name().isEmpty() ? "" : "<tr><td class=\"Label Space-Top\" colspan=\"2\">" + plain(d.name()) + ":</td></tr>");
+        for (Line l : d.lines()) {
+            String icon = l.picture() != null ? picture(l.picture()) : icons.named(l.icon()) != null ? "<img src=\"tsicon:" + l.icon() + "\" />" : "";
+            all.append("<tr><td colspan=\"2\">").append(icon.isEmpty() ? "" : icon + "&nbsp;&nbsp;").append(plain(l.text())).append("</td></tr>");
+        }
+        return all.toString();
     }
 
     @Override
@@ -472,18 +509,55 @@ final class QtServerPage implements ServerPage, QtUiProvider.Element {
         if (!entries.isEmpty()) {
             opened = new QMenu(main);
             fill(opened, entries);
+            Row row = rows.stream().filter(r -> r.id().equals(id)).findFirst().orElse(null);
+            if (row != null && row.depth() > 0 && !row.bold() && row.icon() != Icon.SPACER) { // what a double click does
+                opened.setDefaultAction(opened.actions().get(0));
+            }
+            if (row != null && (row.icon() == Icon.SERVER || row.icon() == Icon.SPACER || row.icon().name().startsWith("CHANNEL"))) { // as in TeamSpeak's menu for channels
+                opened.addSeparator();
+                icon(opened.addAction("Expand All"), "channel_expand_all").triggered.connect(Slots.run(tree::expandAll));
+                icon(opened.addAction("Collapse All"), "channel_collapse_all").triggered.connect(Slots.run(this::collapse));
+            }
             opened.popup(at);
         }
     }
 
+    private QAction icon(QAction action, String name) {
+        QIcon icon = icons.named(name);
+        if (icon != null) {
+            action.setIcon(icon);
+        }
+        return action;
+    }
+
+    /** All but the server itself. */
+    private void collapse() {
+        for (int i = 0; i < items.size() && i < rows.size(); i++) {
+            if (rows.get(i).depth() > 0) {
+                items.get(i).setExpanded(false);
+            }
+        }
+    }
+
     private void fill(QMenu into, List<Item> entries) {
+        boolean line = false;
         for (Item e : entries) {
-            String text = e.text().replace("&", "&&");
-            if (!e.more().isEmpty()) {
-                fill(into.addMenu(text), e.more());
+            if (e == Item.LINE) {
+                line = !into.isEmpty(); // none at the beginning, at the end, or two
                 continue;
             }
-            QAction action = into.addAction(text);
+            if (line) {
+                into.addSeparator();
+                line = false;
+            }
+            String text = e.text().replace("&", "&&");
+            if (!e.more().isEmpty()) {
+                QMenu below = into.addMenu(text);
+                icon(below.menuAction(), e.icon());
+                fill(below, e.more());
+                continue;
+            }
+            QAction action = icon(into.addAction(text), e.icon());
             if (e.checked()) {
                 action.setCheckable(true);
                 action.setChecked(true);

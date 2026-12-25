@@ -16,7 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-/** Keeps a {@link WidgetBoard} in the info area of every server tab. UI thread, except {@link #changed}. */
+/** Keeps a {@link WidgetBoard} in the info area of every server tab, also those of modules. UI thread, except {@link #changed}. */
 final class WidgetBoards {
 
     private final QMainWindow main;
@@ -92,7 +92,7 @@ final class WidgetBoards {
             boards.values().forEach(WidgetBoard::refresh); // hides them; nothing is inserted for no widgets
             return;
         }
-        for (QWidget view : Sections.serverViews(main)) {
+        for (QWidget view : Sections.infoViews(main)) {
             WidgetBoard board = boards.get(view);
             if (board == null) {
                 try {
