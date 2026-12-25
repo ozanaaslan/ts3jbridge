@@ -142,7 +142,7 @@ on("poke", e =&gt; show(`${e.fromName} poked you: ${e.message}`));</pre>
 <h2>First module in Java</h2>
 <p>The SDK is not in a public Maven repository yet. Take <code>ts3jbridge-sdk.jar</code> from a release, or from <code>ts3jbridge/lib</code> in the plugin folder, and add it to your computer's Maven once (all in one line):</p>
 <pre data-lang="text">mvn install:install-file -Dfile=ts3jbridge-sdk.jar -DgroupId=com.github.ozanaaslan -DartifactId=ts3jbridge-sdk -Dversion=0.1.0-SNAPSHOT -Dpackaging=jar -DgeneratePom=true</pre>
-<p>The quickest way is to copy the folder <code>examples/java-starter</code> of the repository. To do it by hand, make an empty folder for your project and put this <code>pom.xml</code> into it. You need Java 21 or newer:</p>
+<p>The quickest way is to clone <a href="https://github.com/ozanaaslan/ts3jbridge-starter">ts3jbridge-starter</a> and open it in IntelliJ IDEA: the SDK is in it. To do it by hand, make an empty folder for your project and put this <code>pom.xml</code> into it. You need Java 21 or newer:</p>
 <pre data-lang="xml">&lt;project xmlns="http://maven.apache.org/POM/4.0.0"&gt;
     &lt;modelVersion&gt;4.0.0&lt;/modelVersion&gt;
     &lt;groupId&gt;com.example&lt;/groupId&gt;

@@ -14,7 +14,6 @@ How ts3jbridge is built, and the API in short. The full guide is [docs/index.htm
 | `ts3jbridge-sdk/` | The API module authors compile against (`provided` scope); `src/generated` holds SDK enums, `Ts3Functions` and the events |
 | `ts3jbridge-runtime/` | Bootstrap, module manager, event bus, `/ts3jbridge` commands |
 | `ts3jbridge-js/` | Runs `.js` modules with Mozilla Rhino (MPL 2.0); `examples/js/` has an example |
-| `examples/java-starter/` | A small module to copy, builds by itself |
 | `examples/java-showcase/` | Events, menus, docks and panels; part of the package as `example-module.jar` |
 | `examples/effects/` | A complete larger module: effect chains for the microphone and the voices of others. Not part of the package; install `target/effects.jar` |
 | `ts3jbridge-dist/`, `packaging/` | Builds the `.ts3_plugin` installer with a trimmed Java 25 (LTS) runtime |
@@ -76,7 +75,7 @@ CI (`.github/workflows/build.yml`) builds all three platforms plus an all-platfo
 
 1. In `CHANGELOG.md`, rename "Unreleased" to the version, for example `## 0.1.0`, and commit.
 2. Push the tag `v0.1.0`. GitHub builds all systems with that version and makes a **draft** of the release: the installers, the SDK,
-   the guide, the starter, the module Effects and checksums, with the text from the changelog. If one system fails, there is no draft.
+   the guide, the module Effects and checksums, with the text from the changelog. If one system fails, there is no draft.
 3. Try the files, then publish the draft.
 4. Begin the next version: `tools/set-version.sh 0.2.0-SNAPSHOT` and a new "Unreleased" section.
 

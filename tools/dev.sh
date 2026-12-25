@@ -4,7 +4,7 @@
 #   tools/dev.sh test             builds everything, runs all tests and loads the plugin like TeamSpeak does
 #   tools/dev.sh build            only builds; the installer is in ts3jbridge-dist/target
 #   tools/dev.sh install          builds and copies the plugin into TeamSpeak
-#   tools/dev.sh install effects  the same with modules of examples/ (also: java-starter, java-showcase)
+#   tools/dev.sh install effects  the same with modules of examples/ (also: java-showcase)
 #
 # TS3_PLUGINS=<folder> copies somewhere else, for example for TeamSpeak from Flathub:
 #   TS3_PLUGINS=~/.var/app/com.teamspeak.TeamSpeak3/.ts3client/plugins tools/dev.sh install
@@ -61,8 +61,5 @@ if [ "$what" = install ]; then
     done
     cp "$stage/ts3jbridge_$platform.$ext" "$plugins/"
     echo "Installed into $plugins"
-    if ls "$plugins"/tsjava_*."$ext" >/dev/null 2>&1; then
-        echo "The earlier plugin tsjava is still there. Remove $plugins/tsjava_$platform.$ext, otherwise both run at once."
-    fi
 fi
 echo "Done."

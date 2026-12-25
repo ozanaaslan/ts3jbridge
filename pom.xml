@@ -25,7 +25,6 @@
         <module>ts3jbridge-runtime</module>
         <module>ts3jbridge-qt</module>
         <module>ts3jbridge-js</module>
-        <module>examples/java-starter</module>
         <module>examples/java-showcase</module>
         <module>examples/effects</module>
     </modules>

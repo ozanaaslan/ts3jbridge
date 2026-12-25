@@ -22,7 +22,8 @@ on("poke", e => show(`${e.fromName} poked you: ${e.message}`));
 It runs on Rhino, not in a browser or Node: no `class`, `async`/`await`, `for (const ...)` (use `let`), rest
 parameters, `f(...list)`, `fetch`, `document` or `require`.
 
-**Java**: copy `examples/java-starter`, which builds by itself. The SDK is in no public Maven repository yet; run
+**Java**: begin with the project https://github.com/ozanaaslan/ts3jbridge-starter, which builds by itself and has the SDK in it. For a project of
+your own: The SDK is in no public Maven repository yet; run
 `mvn install -pl ts3jbridge-sdk -am -DskipTests` in this repository once. Rules:
 
 - The main class extends `com.github.ozanaaslan.ts3jbridge.api.module.Module`, is public and has no constructor arguments.

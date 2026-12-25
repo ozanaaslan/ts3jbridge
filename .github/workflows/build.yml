@@ -75,7 +75,6 @@ jobs:
           mkdir extras
           cp ts3jbridge-dist/target/stage/plugins/ts3jbridge/lib/ts3jbridge-sdk.jar examples/effects/target/effects.jar extras/
           cp docs/index.html extras/ts3jbridge-guide.html
-          (cd examples && zip -q -r ../extras/java-starter.zip java-starter -x 'java-starter/target/*')
 
       - name: Upload it
         if: matrix.platform == 'linux_amd64'

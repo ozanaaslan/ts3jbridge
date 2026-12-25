@@ -1,8 +1,0 @@
-{
-  "id": "starter",
-  "name": "Starter",
-  "version": "${project.version}",
-  "main": "com.example.starter.StarterModule",
-  "description": "A small module to begin with.",
-  "authors": ["you"]
-}

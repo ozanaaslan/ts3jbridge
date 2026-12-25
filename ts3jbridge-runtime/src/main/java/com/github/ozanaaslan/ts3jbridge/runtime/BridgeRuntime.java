@@ -69,16 +69,12 @@ public final class BridgeRuntime {
         this.logsDir = this.baseDir.resolve("logs");
         this.platform = platform;
         this.nativeVersion = nativeVersion;
-        String earlier = EarlierPlugin.takeOver(this.baseDir);
         Files.createDirectories(modulesDir);
         Files.createDirectories(configDir);
         Files.createDirectories(logsDir);
 
         this.log = new RuntimeLog(logsDir, Boolean.getBoolean("ts3jbridge.debug"));
         this.logger = log.logger("ts3jbridge");
-        if (earlier != null) {
-            logger.info("{}", earlier);
-        }
         this.teamSpeak = new TeamSpeakImpl();
         this.eventBus = new EventBusImpl();
         this.ui = QtLayer.load(this.baseDir, logger);

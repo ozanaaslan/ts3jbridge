@@ -61,14 +61,10 @@ It does not work with the new TeamSpeak client (versions 5 and 6).
 > **Only install modules you trust.** A module has the same rights as TeamSpeak itself and can also read your files.
 
 <details>
-<summary>TeamSpeak from Flathub, and moving from the earlier name "TSJava"</summary>
+<summary>TeamSpeak from Flathub</summary>
 
 **Flathub:** the plugin folder is `~/.var/app/com.teamspeak.TeamSpeak3/.ts3client/plugins`. The `.ts3_plugin` file is a ZIP
 file; unpack it into `.ts3client` there.
-
-**TSJava:** remove `tsjava_win64.dll` (Linux: `tsjava_linux_amd64.so`) from the plugins folder, otherwise both plugins run at
-once. Settings and scripts are taken over at the first start, the old files stay where they are. Java modules have to be made
-for the new name. If you used the dark design, choose it once more in the options.
 
 </details>
 
@@ -115,7 +111,7 @@ only its source, so download the file and open it in a browser; it is also in th
 | Example | Shows |
 |---|---|
 | [examples/js](examples/js) | six short scripts: commands, widgets, voice effects, greeting people, changing the client |
-| [examples/java-starter](examples/java-starter) | the smallest Java project; copy the folder and begin |
+| [ts3jbridge-starter](https://github.com/ozanaaslan/ts3jbridge-starter) | a project for IntelliJ with everything in it: SDK, preview, installing, signing |
 | [examples/java-showcase](examples/java-showcase) | menus, docks, panels and events in one Java module |
 | [examples/effects](examples/effects) | a complete larger module with sound, a user interface, settings and tests |
 
@@ -133,8 +129,8 @@ public final class Hello extends Module {
 }
 ```
 
-1. Put the SDK into your computer's Maven, once: `mvn install -pl ts3jbridge-sdk -am -DskipTests` in this repository.
-2. Copy [examples/java-starter](examples/java-starter) and run `mvn package` in it. You need Java 21 or newer.
+1. Clone [ts3jbridge-starter](https://github.com/ozanaaslan/ts3jbridge-starter) and open it in IntelliJ IDEA. The SDK is in it. You need Java 21 or newer.
+2. Run **1 Build**, or `mvn package`.
 3. Drop the `.jar` from `target` onto the Module Manager.
 
 **With a coding agent:** [AGENTS.md](AGENTS.md) tells it how modules work and what usually goes wrong. The starter has a short
