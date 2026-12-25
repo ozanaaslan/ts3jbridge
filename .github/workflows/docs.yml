@@ -17,9 +17,8 @@ concurrency:
 
 jobs:
   publish:
-    # GitHub Pages needs a public repository on free accounts.
-    if: ${{ !github.event.repository.private }}
-    if: github.event.repository.has_pages # GitHub Pages has to be switched on first, under Settings > Pages
+    # Only if GitHub Pages is switched on, under Settings > Pages
+    if: github.event.repository.has_pages
     runs-on: ubuntu-latest
     environment:
       name: github-pages
