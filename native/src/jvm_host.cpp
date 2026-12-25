@@ -1,7 +1,12 @@
 #include "jvm_host.hpp"
 
 #include <chrono>
+#include <cstdlib>
 #include <thread>
+
+#ifdef __APPLE__
+#include <unistd.h>
+#endif
 
 #include "jni_util.hpp"
 #include "log.hpp"
@@ -175,6 +180,11 @@ bool JvmHost::start(const std::string& baseDir, std::string& error) {
                     return;
                 }
             } else {
+#ifdef __APPLE__
+                // As the java command does with -XstartOnFirstThread: the main thread belongs to TeamSpeak, so Java must not
+                // start an event loop of its own there.
+                setenv(("JAVA_STARTED_ON_FIRST_THREAD_" + std::to_string(getpid())).c_str(), "1", 1);
+#endif
                 std::vector<JavaVMOption> jvmOptions;
                 for (auto& arg : options.jvmArgs) jvmOptions.push_back(JavaVMOption{const_cast<char*>(arg.c_str()), nullptr});
                 JavaVMInitArgs initArgs{};

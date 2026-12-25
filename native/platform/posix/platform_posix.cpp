@@ -6,6 +6,13 @@
 #include <sys/stat.h>
 #include <sys/types.h>
 
+#ifdef __APPLE__
+#include <CoreFoundation/CoreFoundation.h>
+#include <unistd.h>
+
+#include <atomic>
+#endif
+
 #include <cerrno>
 #include <cstdlib>
 #include <string>
@@ -86,13 +93,30 @@ void runOnNewThreadAndWait(const std::function<void()>& fn, std::size_t stackSiz
     pthread_attr_t attr;
     pthread_attr_init(&attr);
     pthread_attr_setstacksize(&attr, stackSize);
+    const std::function<void()>* work = &fn;
+#ifdef __APPLE__
+    std::atomic<bool> done{false};
+    const std::function<void()> tellsWhenDone = [&] {
+        fn();
+        done.store(true);
+    };
+    work = &tellsWhenDone;
+#endif
     pthread_t thread;
-    if (pthread_create(&thread, &attr, &threadEntry, const_cast<std::function<void()>*>(&fn)) != 0) {
+    if (pthread_create(&thread, &attr, &threadEntry, const_cast<std::function<void()>*>(work)) != 0) {
         pthread_attr_destroy(&attr);
         fn();  // Fall back to the current thread.
         return;
     }
     pthread_attr_destroy(&attr);
+#ifdef __APPLE__
+    // Java's windows start on the main thread and Java waits for that: if this thread only waited, both would wait forever.
+    if (pthread_main_np() != 0) {
+        while (!done.load()) {
+            if (CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.02, true) == kCFRunLoopRunFinished) usleep(5000);
+        }
+    }
+#endif
     pthread_join(thread, nullptr);
 }
 
