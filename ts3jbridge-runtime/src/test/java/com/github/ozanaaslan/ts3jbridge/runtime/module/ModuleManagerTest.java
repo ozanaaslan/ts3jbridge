@@ -119,6 +119,105 @@ class ModuleManagerTest {
         manager.disableAll();
     }
 
+    private void tool(boolean works, String... command) throws Exception {
+        command[0] = Path.of(System.getProperty("java.home"), "bin", command[0]).toString();
+        ProcessBuilder b = new ProcessBuilder(command).redirectErrorStream(true);
+        b.environment().put("TS3JBRIDGE_KEY_PASSWORD", "testtest"); // of keys that only live as long as this test
+        Process p = b.start();
+        String text = new String(p.getInputStream().readAllBytes());
+        assertEquals(works, p.waitFor() == 0, text);
+    }
+
+    /** As an author does it, in a folder that is served as the site of the author. */
+    private void release(Path site, String version, String key, String more) throws Exception {
+        tool(true, "java", Path.of("../tools/Release.java").toString(), jar(site.resolve("m.jar"), version, more).toString(), "--notes", "New <b>'things'</b>", "--key", folder.resolve(key).toString());
+    }
+
+    private static String refused(org.junit.jupiter.api.function.Executable what) {
+        return assertThrows(IOException.class, what).getMessage();
+    }
+
+    @Test
+    void updatesNeedTheKeyOfTheInstalledVersion() throws Exception {
+        for (String key : new String[] {"nova", "eve"}) {
+            tool(true, "keytool", "-genkeypair", "-alias", "author", "-keyalg", "EC", "-dname", "CN=" + key, "-storetype", "PKCS12", "-keystore", folder.resolve(key).toString(), "-storepass", "testtest");
+        }
+        Path site = Files.createDirectories(folder.resolve("site"));
+        var server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", x -> {
+            Path f = site.resolve(x.getRequestURI().getPath().substring(1));
+            byte[] b = Files.exists(f) ? Files.readAllBytes(f) : new byte[1];
+            x.sendResponseHeaders(Files.exists(f) ? 200 : 404, b.length);
+            x.getResponseBody().write(b);
+            x.close();
+        });
+        server.start();
+        try {
+            String more = ",\"updates\":\"http://127.0.0.1:" + server.getAddress().getPort() + "/m.json\"";
+            ModuleManager manager = manager();
+            ModuleUpdates updates = new ModuleUpdates(manager);
+            release(site, "1.0", "nova", more);
+            manager.install(site.resolve("m.jar"));
+            assertTrue(ModuleUpdates.offered(manager.find("m").orElseThrow()));
+            assertTrue(updates.check(manager.find("m").orElseThrow()).isEmpty());
+
+            release(site, "1.10", "nova", more);
+            ModuleUpdates.Update u = updates.check(manager.find("m").orElseThrow()).orElseThrow();
+            assertEquals("1.10", u.to());
+            assertEquals("New <b>'things'</b>", u.notes());
+            updates.install(u);
+            assertEquals("1.10", manager.find("m").orElseThrow().descriptor().version());
+            assertEquals(ModuleState.ENABLED, state(manager));
+
+            manager.disable("m");
+            release(site, "1.11", "nova", more);
+            updates.install(updates.check(manager.find("m").orElseThrow()).orElseThrow());
+            assertEquals("1.11", manager.find("m").orElseThrow().descriptor().version());
+            assertEquals(ModuleState.DISABLED, state(manager));
+            manager.enable("m");
+
+            release(site, "2", "eve", more); // somebody took over the site
+            var stolen = updates.check(manager.find("m").orElseThrow()).orElseThrow();
+            assertTrue(refused(() -> updates.install(stolen)).contains("not signed by the author"));
+            assertTrue(refused(() -> manager.install(site.resolve("m.jar"))).contains("not signed by the author"));
+            jar(site.resolve("m.jar"), "2", more);
+            assertTrue(refused(() -> updates.install(stolen)).contains("not the one that was announced"));
+            assertTrue(refused(() -> manager.install(site.resolve("m.jar"))).contains("not signed by the author"));
+            release(site, "1.0", "nova", more); // an old one with a new number in the description
+            Files.writeString(site.resolve("m.json"), Files.readString(site.resolve("m.json")).replace("\"1.0\"", "\"9\""));
+            var old = updates.check(manager.find("m").orElseThrow()).orElseThrow();
+            assertTrue(refused(() -> updates.install(old)).contains("not version 9"));
+            assertEquals("1.11", manager.find("m").orElseThrow().descriptor().version());
+            assertEquals(ModuleState.ENABLED, state(manager));
+
+            manager.remove("m"); // the user decides so
+            release(site, "2", "eve", more);
+            manager.install(site.resolve("m.jar"));
+            assertEquals("2", manager.find("m").orElseThrow().descriptor().version());
+            manager.disableAll();
+
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void whatIsNotSignedGetsNoUpdates() throws Exception {
+        ModuleManager manager = manager();
+        manager.install(jar(folder.resolve("m.jar"), "1", ",\"updates\":\"https://example.invalid/m.json\""));
+        assertTrue(refused(() -> new ModuleUpdates(manager).check(manager.find("m").orElseThrow())).contains("not signed"));
+        manager.disableAll();
+    }
+
+    @Test
+    void versionsAreCompared() {
+        assertTrue(ModuleUpdates.compare("1.10", "1.9") > 0);
+        assertEquals(0, ModuleUpdates.compare("1.0", "1"));
+        assertTrue(ModuleUpdates.compare("0.1.0-SNAPSHOT", "0.1.0") < 0);
+        assertTrue(ModuleUpdates.compare("0.1.0", "0.1.0-SNAPSHOT") > 0);
+        assertTrue(ModuleUpdates.compare("2-beta", "1.9") > 0);
+    }
+
     @Test
     void modulesWithoutAutostartWaitForTheUser() throws Exception {
         jar(modules.resolve("m.jar"), "1", ",\"autostart\":false");

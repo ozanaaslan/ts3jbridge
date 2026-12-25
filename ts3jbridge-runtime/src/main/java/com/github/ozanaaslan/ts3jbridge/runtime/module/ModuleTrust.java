@@ -110,6 +110,27 @@ public final class ModuleTrust {
         }
     }
 
+    /**
+     * Before a file takes the place of a module.
+     *
+     * @throws IOException if it was changed after it was signed, or if it is not signed with the key of the version before
+     */
+    synchronized void require(String id, Path module) throws IOException {
+        Signed s;
+        try {
+            s = module.toString().endsWith(".js") ? UNSIGNED : signed(module);
+        } catch (GeneralSecurityException e) {
+            throw new IOException(e);
+        }
+        String key = known.getProperty(id + ".key", "");
+        if (s.state == Signature.BROKEN) {
+            throw new IOException("it was changed after it was signed");
+        }
+        if (!key.isEmpty() && !key.equals(s.key)) {
+            throw new IOException("it is not signed by the author of the installed version. If that is right, remove the module first");
+        }
+    }
+
     /** The user removed it: whoever installs one with this id later begins anew. */
     synchronized void forget(String id) {
         for (String what : new String[] {".sha256", ".key", ".changed"}) {

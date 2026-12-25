@@ -224,6 +224,10 @@ public final class ModuleManager implements ModuleRegistry {
         if (existing != null && ModuleDescriptorImpl.isScript(existing.file) != ModuleDescriptorImpl.isScript(jar)) {
             throw new IOException("the module '" + id + "' already exists as " + existing.file.getFileName() + "; remove it first");
         }
+        if (existing != null) {
+            trust(existing); // its key may not be known yet
+        }
+        trust.require(id, jar);
         List<ModuleEntry> dependents = existing == null ? List.of() : enabledDependents(id);
         for (ModuleEntry d : dependents) {
             stop(d, ModuleState.DISABLED, null);
@@ -259,6 +263,23 @@ public final class ModuleManager implements ModuleRegistry {
         logger.info("Installed {} from {}", id, jar.getFileName());
         fireChanged();
         return id;
+    }
+
+    /** A newer version that was fetched. It stays off if the module is off. */
+    synchronized void update(String id, String version, Path jar) throws IOException {
+        ModuleDescriptorImpl d = readDescriptor(jar);
+        ModuleInfo now = find(id).orElseThrow(() -> new IOException("the module is gone"));
+        if (!d.id().equals(id) || !d.version().equals(version) || ModuleUpdates.compare(version, now.descriptor().version()) <= 0) {
+            throw new IOException("the file is not version " + version + " of this module");
+        }
+        if (trust(now).map(r -> r.signature() != ModuleTrust.Signature.SIGNED).orElse(true)) {
+            throw new IOException("the installed version is not signed");
+        }
+        boolean off = now.state() != ModuleState.ENABLED && isDisabled(id);
+        install(jar);
+        if (off) {
+            disable(id);
+        }
     }
 
     private void startAgain(ModuleEntry e, List<ModuleEntry> dependents) {

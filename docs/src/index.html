@@ -224,10 +224,15 @@ on("poke", e =&gt; show(`${e.fromName} poked you: ${e.message}`));</pre>
 <section id="objects">
 <h2>Checksum and signature</h2>
 <p>A module may do everything the user may, so only install modules of people you trust. The Module Manager shows the <b>SHA-256</b> checksum of every module: compare it with the one its author published. If a file is another one than before, it says since when.</p>
-<p>Authors can sign a jar with the tools of the JDK. The Module Manager remembers the key and warns when an update comes from somebody else, or when a signed file was changed. The name in a signature proves nothing: compare the key once.</p>
-<pre><code>keytool -genkeypair -alias me -keyalg EC -dname "CN=Nova" -validity 3650 -keystore my-key.p12
-jarsigner -keystore my-key.p12 my-module.jar me</code></pre>
-<p>Keep the key file and its password to yourself, outside of the project.</p>
+<p>Authors can sign a jar. The Module Manager remembers the key, warns when a signed file was changed, and does not install a version of somebody else over it. The name in a signature proves nothing: compare the key once.</p>
+
+<h2>Updates</h2>
+<p><b>Check for updates</b> in the Module Manager asks the authors of your modules, not a central place. Nothing is asked without that click, and nothing is installed before you say yes. An update has to be signed with the key of the installed version, so it does not matter who runs the server it comes from. A friend can also just send you the file: the same check runs when you drop it onto the Module Manager.</p>
+<p>For your own module, name an address in <code>module.json</code>. It has to stay the same, for example the newest release on GitHub:</p>
+<pre><code>"updates": "https://github.com/me/my-module/releases/latest/download/my-module.json"</code></pre>
+<p>Then sign each version and upload the two files it names. The tool lies in the folder <code>tools</code> of the source:</p>
+<pre><code>java tools/Release.java my-module.jar --notes "What is new"</code></pre>
+<p>The first time it makes your key, in <code>.ts3jbridge/author.p12</code> of your home folder. Keep a copy of that file and its password: without them nobody accepts your updates, and whoever has them can publish in your name. Files that differ by system are named like <code>windows=a.jar linux=b.jar</code>. Scripts (<code>.js</code>) cannot be signed.</p>
 
 <h2>Servers, channels, people</h2>
 <p>These are light objects that read the current value every time you ask. You can keep them, they do not go stale. Once somebody has left, <code>exists()</code> returns false.</p>

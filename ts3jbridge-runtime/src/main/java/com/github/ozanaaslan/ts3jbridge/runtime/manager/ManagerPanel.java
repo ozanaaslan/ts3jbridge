@@ -6,6 +6,7 @@ import com.github.ozanaaslan.ts3jbridge.api.module.ModuleState;
 import com.github.ozanaaslan.ts3jbridge.runtime.BridgeRuntime;
 import com.github.ozanaaslan.ts3jbridge.runtime.module.ModuleManager;
 import com.github.ozanaaslan.ts3jbridge.runtime.module.ModuleTrust;
+import com.github.ozanaaslan.ts3jbridge.runtime.module.ModuleUpdates;
 import com.github.ozanaaslan.ts3jbridge.runtime.module.ModuleUsage;
 import java.awt.BorderLayout;
 import java.awt.Color;
@@ -207,6 +208,10 @@ public final class ManagerPanel extends JPanel {
         bar.add(scan);
         bar.add(reloadAll);
         bar.add(folder);
+        JButton updates = new JButton("Check for updates");
+        updates.setToolTipText("Asks the addresses that the authors of your modules named. Only files with the key of the installed version are accepted");
+        updates.addActionListener(e -> lookForUpdates(updates));
+        bar.add(updates);
         JButton refresh = new JButton("Refresh");
         refresh.setToolTipText("Build this window anew if it is not shown properly (F5). Also in the menu Plugins, in case the window stays empty");
         refresh.addActionListener(e -> runtime.refreshManager());
@@ -264,6 +269,62 @@ public final class ManagerPanel extends JPanel {
         }
     }
 
+    private void lookForUpdates(JButton button) {
+        List<ModuleInfo> asked = modules.all().stream().filter(ModuleUpdates::offered).toList();
+        if (asked.isEmpty()) {
+            setStatus("None of your modules says where its updates are");
+            return;
+        }
+        button.setEnabled(false);
+        setStatus("Asking for updates of " + asked.size() + " module(s)…");
+        Thread.ofVirtual().start(() -> {
+            ModuleUpdates updates = new ModuleUpdates(modules);
+            List<ModuleUpdates.Update> found = new ArrayList<>();
+            List<String> failed = new ArrayList<>();
+            for (ModuleInfo m : asked) {
+                try {
+                    updates.check(m).ifPresent(found::add);
+                } catch (IOException | RuntimeException ex) {
+                    failed.add(m.descriptor().name() + " (" + reason(ex) + ")");
+                }
+            }
+            SwingUtilities.invokeLater(() -> {
+                button.setEnabled(true);
+                String problems = failed.isEmpty() ? "" : ". Not possible: " + String.join(", ", failed);
+                setStatus((found.isEmpty() ? "No updates" : found.size() + " update(s)") + problems);
+                if (!found.isEmpty() && wants(found)) {
+                    op("Updating " + found.size() + " module(s)", () -> {
+                        List<String> bad = new ArrayList<>();
+                        for (ModuleUpdates.Update u : found) {
+                            try {
+                                updates.install(u);
+                            } catch (IOException | RuntimeException ex) {
+                                bad.add(u.name() + " (" + reason(ex) + ")");
+                            }
+                        }
+                        setStatusLater((found.size() - bad.size()) + " updated" + (bad.isEmpty() ? "" : ". Not updated: " + String.join(", ", bad)));
+                    });
+                }
+            });
+        });
+    }
+
+    private static String reason(Exception ex) {
+        return ex.getMessage() == null ? ex.getClass().getSimpleName() : ex.getMessage();
+    }
+
+    private boolean wants(List<ModuleUpdates.Update> found) {
+        StringBuilder sb = new StringBuilder("<html><body style='width:360px'>");
+        for (ModuleUpdates.Update u : found) {
+            sb.append("<p><b>").append(esc(u.name())).append("</b> ").append(esc(u.from())).append(" → ").append(esc(u.to())).append(", from ").append(esc(u.file().getHost()));
+            if (!u.notes().isBlank()) {
+                sb.append("<br>").append(esc(u.notes()).replace("\n", "<br>"));
+            }
+            sb.append("</p><br>");
+        }
+        return JOptionPane.showConfirmDialog(this, sb + "</body></html>", "Install updates?", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) == JOptionPane.OK_OPTION;
+    }
+
     private void install(List<File> files) {
         List<File> jars = files.stream().filter(f -> ModuleManager.isModuleFile(f.toPath())).toList();
         if (jars.isEmpty()) {
@@ -281,7 +342,7 @@ public final class ManagerPanel extends JPanel {
                 }
             }
             setStatusLater((done.isEmpty() ? "" : "Installed: " + String.join(", ", done) + ". ")
-                    + (failed.isEmpty() ? "" : "Not a module: " + String.join(", ", failed)));
+                    + (failed.isEmpty() ? "" : "Not installed: " + String.join(", ", failed)));
         });
     }
 

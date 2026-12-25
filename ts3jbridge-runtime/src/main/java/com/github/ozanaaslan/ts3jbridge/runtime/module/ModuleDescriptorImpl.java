@@ -7,13 +7,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
 
-/** @param autostart false: a file found in the modules folder stays off until the user enables it once */
+/** @param autostart false: a file found in the modules folder stays off until the user enables it once
+ *  @param updates where the author describes the newest version, empty if nowhere */
 record ModuleDescriptorImpl(String id, String name, String version, String description, List<String> authors, String mainClass,
-                            List<String> depends, List<String> softDepends, boolean autostart) implements ModuleDescriptor {
+                            List<String> depends, List<String> softDepends, boolean autostart, String updates) implements ModuleDescriptor {
 
     ModuleDescriptorImpl(String id, String name, String version, String description, List<String> authors, String mainClass,
                          List<String> depends, List<String> softDepends) {
-        this(id, name, version, description, authors, mainClass, depends, softDepends, true);
+        this(id, name, version, description, authors, mainClass, depends, softDepends, true, "");
     }
 
     static final String FILE_NAME = "module.json";
@@ -45,7 +46,7 @@ record ModuleDescriptorImpl(String id, String name, String version, String descr
         if (autostart != null && !(autostart instanceof Boolean)) {
             throw new IllegalArgumentException(FILE_NAME + ": \"autostart\" must be true or false");
         }
-        return new ModuleDescriptorImpl(id, name, version, description, authors, main, depends, softDepends, !Boolean.FALSE.equals(autostart));
+        return new ModuleDescriptorImpl(id, name, version, description, authors, main, depends, softDepends, !Boolean.FALSE.equals(autostart), optionalString(root, "updates", "").strip());
     }
 
     /** Main class behind every script, in lib/js/ts3jbridge-js.jar. */
@@ -84,7 +85,7 @@ record ModuleDescriptorImpl(String id, String name, String version, String descr
         }
         String author = tags.get("author");
         return new ModuleDescriptorImpl(id, tags.getOrDefault("name", base), tags.getOrDefault("version", "0.0.0"), tags.getOrDefault("description", ""),
-                author == null ? List.of() : List.of(author), SCRIPT_MAIN, depends, softDepends, !"false".equalsIgnoreCase(tags.get("autostart")));
+                author == null ? List.of() : List.of(author), SCRIPT_MAIN, depends, softDepends, !"false".equalsIgnoreCase(tags.get("autostart")), "");
     }
 
     private static List<String> words(String list) {
