@@ -123,7 +123,7 @@ jobs:
           path: ts3jbridge-*-all.ts3_plugin
 
   release:
-    name: draft release
+    name: release
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [build, all-platforms]
     runs-on: ubuntu-latest
@@ -138,11 +138,11 @@ jobs:
           path: files
           merge-multiple: true
 
-      - name: Create the draft
+      - name: Publish it
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           bash tools/release-notes.sh "${GITHUB_REF_NAME#v}" > notes.md
           (cd files && sha256sum * > ../SHA256SUMS.txt)
-          gh release create "$GITHUB_REF_NAME" --draft --notes-file notes.md --title "ts3jbridge ${GITHUB_REF_NAME#v}" files/* SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --notes-file notes.md --title "ts3jbridge ${GITHUB_REF_NAME#v}" files/* SHA256SUMS.txt
