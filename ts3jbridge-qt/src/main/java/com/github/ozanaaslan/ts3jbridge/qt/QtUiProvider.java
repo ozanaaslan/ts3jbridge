@@ -80,6 +80,7 @@ public final class QtUiProvider implements UiProvider {
     private WidgetBoards boards; // UI thread
     private final Owner widgetOwner;
     private int searchAttempts;
+    private volatile java.util.function.LongSupplier serverTabs;
 
     private QtUiProvider(Logger logger, SwingUiProvider fallback, ClassLoader qtJambiLoader) {
         this.logger = logger;
@@ -95,6 +96,22 @@ public final class QtUiProvider implements UiProvider {
         init.setDaemon(true);
         init.start();
         return provider;
+    }
+
+    @Override
+    public void serverTabs(java.util.function.LongSupplier open) {
+        serverTabs = open;
+    }
+
+    /** Has the client make a server tab without a server. 0 if that is not possible. */
+    long openServerTab() {
+        java.util.function.LongSupplier open = serverTabs;
+        try {
+            return open == null ? 0 : open.getAsLong();
+        } catch (RuntimeException e) {
+            logger.warn("The client did not open a server tab: {}", e.toString());
+            return 0;
+        }
     }
 
     /** Whether the client has Qt WebEngine and QtJambi's part for it is installed. */

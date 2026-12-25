@@ -15,6 +15,9 @@ public interface UiProvider {
     /** Starts or ends moving widgets around with the mouse. */
     default void editWidgets() {}
 
+    /** How to have the client open an empty server tab; gives the number of its connection. */
+    default void serverTabs(java.util.function.LongSupplier open) {}
+
     /** Removes everything {@code owner} added. Any thread; does not wait. */
     void removeOwner(String owner);
 

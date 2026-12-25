@@ -85,7 +85,12 @@ final class QtServerPage implements ServerPage, QtUiProvider.Element {
     // UI thread
     private QMainWindow main;
     private QTabWidget tabs;
-    private QSplitter page;
+    private QWidget page;       // the client's own, or ours
+    private ServerShell shell;  // null for ours
+    private List<Runnable> early = new ArrayList<>(); // until there is a page
+    private String title = "";
+    private boolean news;
+    private QMetaObject.Connection gone;
     private QTreeWidget tree;
     private QTextBrowser info;
     private QTabWidget chats;    // the client's
@@ -123,12 +128,53 @@ final class QtServerPage implements ServerPage, QtUiProvider.Element {
     QtServerPage(QtUiProvider provider, QtUiProvider.Owner owner, String title) {
         this.provider = provider;
         this.owner = owner;
-        provider.submit(owner, m -> create(m, title));
+        provider.submit(owner, m -> {
+            owner.elements.add(this);
+            long connection = provider.openServerTab();
+            open(m, title, connection, connection == 0 ? 0 : 40);
+        });
+    }
+
+    /** The client may need a moment for its tab. */
+    private void open(QMainWindow m, String title, long connection, int tries) {
+        ServerShell found = null;
+        try {
+            found = connection == 0 ? null : ServerShell.find(m, connection);
+        } catch (RuntimeException e) {
+            owner.logger.warn("The client's own tab cannot be used: {}", e.toString());
+            tries = 0;
+        }
+        if (found == null && tries > 0) {
+            int left = tries - 1;
+            QtThread.later(50, m, () -> open(m, title, connection, left));
+            return;
+        }
+        if (disposed || owner.removed) { // in the meantime
+            if (found != null) {
+                found.leave(true);
+            }
+            return;
+        }
+        shell = found;
+        try {
+            create(m, title);
+        } catch (RuntimeException e) {
+            early = null;
+            if (found != null) {
+                found.leave(true);
+            }
+            throw e;
+        }
+        List<Runnable> all = early;
+        early = null;
+        all.forEach(Runnable::run);
     }
 
     private void onUi(Runnable action) {
         provider.submit(owner, m -> {
-            if (!disposed && QtUiProvider.alive(page)) {
+            if (!disposed && early != null) {
+                early.add(action);
+            } else if (!disposed && QtUiProvider.alive(page)) {
                 action.run();
             }
         });
@@ -143,7 +189,6 @@ final class QtServerPage implements ServerPage, QtUiProvider.Element {
             throw new IllegalStateException("The server tabs were not found in this client");
         }
         icons = new ClientIcons(m.devicePixelRatioF());
-        page = new QSplitter(Qt.Orientation.Horizontal, tabs);
         tree = new QTreeWidget();
         tree.setObjectName("ServerTreeView");
         tree.setHeaderHidden(true);
@@ -178,7 +223,7 @@ final class QtServerPage implements ServerPage, QtUiProvider.Element {
         info.setOpenLinks(false);
         boolean treeFirst = true;
         String style = STYLE;
-        List<QWidget> views = Sections.serverViews(m);
+        List<QWidget> views = shell != null ? List.of(shell.view) : Sections.serverViews(m);
         if (!views.isEmpty()) { // the same places, sizes and fonts
             QWidget theirs = views.get(0).findChild(QTreeView.class, "ServerTreeView");
             if (theirs != null) {
@@ -191,21 +236,29 @@ final class QtServerPage implements ServerPage, QtUiProvider.Element {
                 info.setFont(other.font());
             }
         }
-        QWidget side = new QWidget(); // with a layout, as in the client: the widgets go into it
-        QVBoxLayout sideLayout = new QVBoxLayout(side);
-        sideLayout.setContentsMargins(0, 0, 0, 0);
-        sideLayout.setSpacing(2);
-        sideLayout.addWidget(info);
-        page.setProperty(Sections.OWN, true);
-        page.addWidget(treeFirst ? tree : side);
-        page.addWidget(treeFirst ? side : tree);
-        page.setSizes(views.isEmpty() || !(views.get(0) instanceof QSplitter other) || other.sizes().size() != 2 ? List.of(500, 500) : other.sizes());
+        if (shell != null) {
+            shell.fill(tree, info);
+            page = shell.view;
+        } else {
+            QWidget side = new QWidget(); // with a layout, as in the client: the widgets go into it
+            QVBoxLayout sideLayout = new QVBoxLayout(side);
+            sideLayout.setContentsMargins(0, 0, 0, 0);
+            sideLayout.setSpacing(2);
+            sideLayout.addWidget(info);
+            QSplitter own = new QSplitter(Qt.Orientation.Horizontal, tabs);
+            own.setProperty(Sections.OWN, true);
+            own.addWidget(treeFirst ? tree : side);
+            own.addWidget(treeFirst ? side : tree);
+            own.setSizes(views.isEmpty() || !(views.get(0) instanceof QSplitter other) || other.sizes().size() != 2 ? List.of(500, 500) : other.sizes());
+            page = own;
+        }
         info.document().setDefaultStyleSheet(style);
 
         chat = new QTabWidget(chats.parentWidget());
         chat.setTabPosition(chats.tabPosition());
         chat.setDocumentMode(chats.documentMode());
         chat.hide();
+        chat.setAutoFillBackground(true); // the client's tabs are below
         chat.setAcceptDrops(true);
         chat.setTabsClosable(true);
         chatPages = chat.findChild(QStackedWidget.class, "qt_tabwidget_stackedwidget");
@@ -242,13 +295,52 @@ final class QtServerPage implements ServerPage, QtUiProvider.Element {
             }
         }));
         changes = tabs.currentChanged.connect(Slots.<Integer>accept(i -> front()));
-        owner.elements.add(this);
-        tabs.addTab(page, icons.get(Icon.SERVER), "");
+        gone = stack == null || shell == null ? null : stack.widgetRemoved.connect(Slots.<Integer>accept(i -> QtThread.later(0, tabs, this::closed)));
+        if (shell == null) {
+            tabs.addTab(page, icons.get(Icon.SERVER), "");
+        }
         tabs.tabBar().show(); // TeamSpeak hides it while there is only one server
         write(title);
+        if (shell != null) {
+            keep();
+            front(); // the client has already opened it
+        }
     }
 
     // ---- the tab
+
+    /** The client closed its tab, with the X for example. */
+    private void closed() {
+        if (disposed || QtUiProvider.alive(page) && tabs.indexOf(page) >= 0) {
+            return;
+        }
+        QObject.disconnect(gone);
+        front();
+        Runnable to = close;
+        if (to != null) {
+            QtUiProvider.call(owner, to);
+        }
+    }
+
+    /** The client changes how its tab looks when its connection fails, and when the user goes to another tab. */
+    private void keep() {
+        int i = disposed || !QtUiProvider.alive(page) || !QtUiProvider.alive(tabs) ? -1 : tabs.indexOf(page);
+        if (i < 0) {
+            return;
+        }
+        if (!tabs.tabText(i).equals(title)) {
+            tabs.setTabText(i, title);
+        }
+        if (tabs.tabIcon(i).cacheKey() != icons.get(Icon.SERVER).cacheKey()) {
+            tabs.setTabIcon(i, icons.get(Icon.SERVER));
+        }
+        QColor wanted = news ? tabs.palette().color(QPalette.ColorRole.Highlight) : new QColor();
+        QColor now = tabs.tabBar().tabTextColor(i);
+        if (now.isValid() != wanted.isValid() || wanted.isValid() && !now.name().equals(wanted.name())) {
+            tabs.tabBar().setTabTextColor(i, wanted);
+        }
+        QtThread.later(500, page, this::keep);
+    }
 
     private boolean inFront() {
         return !disposed && QtUiProvider.alive(tabs) && QtUiProvider.alive(page) && tabs.currentWidget() == page;
@@ -268,6 +360,7 @@ final class QtServerPage implements ServerPage, QtUiProvider.Element {
         if (mine) {
             chat.setGeometry(chats.geometry());
             chat.raise();
+            news = false;
             tabs.tabBar().setTabTextColor(tabs.indexOf(page), new QColor()); // the usual one
         }
         chat.setVisible(mine);
@@ -280,7 +373,10 @@ final class QtServerPage implements ServerPage, QtUiProvider.Element {
         } else {
             menus.on();
         }
-        QtThread.later(100, page, () -> { // TeamSpeak makes new buttons in the meantime
+        QtThread.later(100, tabs, () -> { // TeamSpeak makes new buttons in the meantime
+            if (disposed) {
+                return;
+            }
             buttons(inFront());
             if (inFront()) {
                 menus.off(main);
@@ -288,8 +384,9 @@ final class QtServerPage implements ServerPage, QtUiProvider.Element {
         });
     }
 
-    private void write(String title) {
-        String text = title.replace("&", "&&");
+    private void write(String name) {
+        String text = name.replace("&", "&&");
+        title = text;
         tabs.setTabText(tabs.indexOf(page), text);
         chat.setTabText(0, text);
     }
@@ -827,6 +924,7 @@ final class QtServerPage implements ServerPage, QtUiProvider.Element {
             onUi(() -> {
                 QApplication.alert(main);
                 if (!inFront()) {
+                    news = true;
                     tabs.tabBar().setTabTextColor(tabs.indexOf(page), tabs.palette().color(QPalette.ColorRole.Highlight));
                 }
                 QTextBrowser log = logs.getOrDefault(id, logs.get(""));
@@ -1075,8 +1173,11 @@ final class QtServerPage implements ServerPage, QtUiProvider.Element {
             if (leaves != null) {
                 QObject.disconnect(leaves);
             }
+            if (gone != null) {
+                QObject.disconnect(gone);
+            }
             tabs.tabBar().removeEventFilter(watcher);
-            int i = QtUiProvider.alive(page) ? tabs.indexOf(page) : -1;
+            int i = shell == null && QtUiProvider.alive(page) ? tabs.indexOf(page) : -1;
             if (i >= 0) {
                 tabs.removeTab(i);
                 tabs.tabBar().setVisible(tabs.count() > 1);
@@ -1091,7 +1192,10 @@ final class QtServerPage implements ServerPage, QtUiProvider.Element {
         if (cover != null) {
             cover.end();
         }
-        for (QWidget w : new QWidget[] {opened, chat, page}) {
+        if (shell != null) {
+            shell.leave(!shuttingDown);
+        }
+        for (QWidget w : new QWidget[] {opened, chat, shell == null ? page : null}) {
             if (w != null && QtUiProvider.alive(w)) {
                 w.dispose();
             }

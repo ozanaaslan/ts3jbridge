@@ -89,6 +89,8 @@ public final class BridgeRuntime {
         this.widgets = new com.github.ozanaaslan.ts3jbridge.runtime.widget.WidgetRegistry(teamSpeak, eventBus.view("ts3jbridge", logger),
                 configDir.resolve("widgets.properties"), logger);
         ui.showWidgets(widgets);
+        ui.serverTabs(() -> teamSpeak.sdk().guiConnect(com.github.ozanaaslan.ts3jbridge.api.sdk.PluginConnectTab.NEW, "", "127.0.0.1:1", "", "Shadow",
+                "", "", "", "", "", "", "", "", "")); // nobody answers there
         this.survey = new ClientSurvey(runtimeUi.objects(), logsDir.resolve("client-survey.txt"), logger);
         this.modules = new ModuleManager(modulesDir, configDir, log, eventBus, teamSpeak, new ModuleManager.UiHooks() {
             @Override
