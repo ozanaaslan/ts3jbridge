@@ -24,5 +24,5 @@ The first version under the name ts3jbridge.
 
 ### Known problems
 
-- Not tried on macOS yet, and on Linux not yet on a server with other people.
+- No package for macOS yet: the plugin hangs there when it starts. On Linux not yet tried on a server with other people.
 - After switching from the dark design back to a light one, the text on the chat tabs is invisible, probably until a restart.
