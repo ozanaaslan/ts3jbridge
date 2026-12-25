@@ -103,6 +103,8 @@ final class QtServerPage implements ServerPage, QtUiProvider.Element {
     private QToolButton microphone;
     private QToolButton speakers;
     private QMetaObject.Connection changes;
+    private QMetaObject.Connection leaves;
+    private final ServerMenus menus = new ServerMenus();
     private final Map<List<Path>, QPixmap> sides = new java.util.HashMap<>();
     private final List<QTreeWidgetItem> items = new ArrayList<>();
     private List<Row> rows = List.of();
@@ -233,6 +235,12 @@ final class QtServerPage implements ServerPage, QtUiProvider.Element {
             }
         }));
         tree.itemSelectionChanged.connect(Slots.run(this::showInfo));
+        QStackedWidget stack = tabs.findChild(QStackedWidget.class, "qt_tabwidget_stackedwidget");
+        leaves = stack == null ? null : stack.currentChanged.connect(Slots.<Integer>accept(i -> { // comes before the client's turn
+            if (!inFront()) {
+                menus.on();
+            }
+        }));
         changes = tabs.currentChanged.connect(Slots.<Integer>accept(i -> front()));
         owner.elements.add(this);
         tabs.addTab(page, icons.get(Icon.SERVER), "");
@@ -267,7 +275,17 @@ final class QtServerPage implements ServerPage, QtUiProvider.Element {
             chat.tabBar().setTabTextColor(chat.currentIndex(), new QColor());
         }
         buttons(mine);
-        QtThread.later(100, page, () -> buttons(inFront())); // TeamSpeak makes new buttons in the meantime
+        if (mine) {
+            menus.off(main);
+        } else {
+            menus.on();
+        }
+        QtThread.later(100, page, () -> { // TeamSpeak makes new buttons in the meantime
+            buttons(inFront());
+            if (inFront()) {
+                menus.off(main);
+            }
+        });
     }
 
     private void write(String title) {
@@ -1046,6 +1064,7 @@ final class QtServerPage implements ServerPage, QtUiProvider.Element {
         }
         if (page != null && QtUiProvider.alive(main)) {
             buttons(false);
+            menus.on();
         }
         disposed = true;
         if (page == null) {
@@ -1053,6 +1072,9 @@ final class QtServerPage implements ServerPage, QtUiProvider.Element {
         }
         if (QtUiProvider.alive(tabs)) {
             QObject.disconnect(changes);
+            if (leaves != null) {
+                QObject.disconnect(leaves);
+            }
             tabs.tabBar().removeEventFilter(watcher);
             int i = QtUiProvider.alive(page) ? tabs.indexOf(page) : -1;
             if (i >= 0) {
