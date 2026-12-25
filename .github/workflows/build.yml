@@ -1,16 +1,50 @@
 name: build
 
+# A push to main with changed code: builds, tests and publishes the next version, 0.1.2 after 0.1.1.
+# With a tag such as v0.2.0: publishes that version. By hand: only builds and tests.
 # Windows and Linux. The plugin still hangs at its start on macOS, so there is no package for it yet.
 on:
   push:
+    branches: [main]
     tags: ["v*"]
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: build # one after the other, or two would take the same number
+
 jobs:
+  version:
+    name: which version
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.next.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: next
+        run: |
+          last=$(git tag --list 'v*' --sort=-v:refname | head -1)
+          case $GITHUB_REF in
+            refs/tags/v*) tag=$GITHUB_REF_NAME ;;
+            refs/heads/main)
+              # texts and settings of the editor are no reason for a new version
+              changed=$(git diff --name-only "$last" HEAD -- . ':!*.md' ':!.run' ':!.idea' ':!.github' ':!tools' ':!.gitignore' ':!.gitattributes')
+              if [ "$GITHUB_EVENT_NAME" = push ] && [ -n "$changed" ] && [ -z "$(git tag --points-at HEAD)" ]; then
+                tag=$(echo "$last" | awk -F. '{print $1 "." $2 "." $3 + 1}')
+              fi ;;
+          esac
+          echo "tag=${tag:-}" >> "$GITHUB_OUTPUT"
+          echo "Release: ${tag:-none} (the last one: $last)" >> "$GITHUB_STEP_SUMMARY"
+
   build:
+    needs: version
+    if: needs.version.outputs.tag != '' || github.event_name == 'workflow_dispatch'
+    env:
+      TAG: ${{ needs.version.outputs.tag }}
     name: ${{ matrix.platform }}
     strategy:
       fail-fast: false
@@ -36,10 +70,10 @@ jobs:
           architecture: ${{ matrix.java-arch }}
           cache: maven
 
-      - name: Take the version from the tag
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Set the version
+        if: needs.version.outputs.tag != ''
         shell: bash
-        run: bash tools/set-version.sh "${GITHUB_REF_NAME#v}"
+        run: bash tools/set-version.sh "${TAG#v}"
 
       - name: Build native plugin
         shell: bash
@@ -124,11 +158,13 @@ jobs:
 
   release:
     name: release
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [build, all-platforms]
+    if: needs.version.outputs.tag != ''
+    needs: [version, build, all-platforms]
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    env:
+      TAG: ${{ needs.version.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
 
@@ -143,6 +179,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          bash tools/release-notes.sh "${GITHUB_REF_NAME#v}" > notes.md
+          bash tools/release-notes.sh "${TAG#v}" > notes.md
           (cd files && sha256sum * > ../SHA256SUMS.txt)
-          gh release create "$GITHUB_REF_NAME" --notes-file notes.md --title "ts3jbridge ${GITHUB_REF_NAME#v}" files/* SHA256SUMS.txt
+          gh release create "$TAG" --target "$GITHUB_SHA" --notes-file notes.md --title "ts3jbridge ${TAG#v}" files/* SHA256SUMS.txt

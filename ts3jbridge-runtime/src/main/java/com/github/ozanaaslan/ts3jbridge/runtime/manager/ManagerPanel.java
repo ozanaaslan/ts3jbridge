@@ -3,6 +3,7 @@ package com.github.ozanaaslan.ts3jbridge.runtime.manager;
 import com.github.ozanaaslan.ts3jbridge.api.module.ModuleDescriptor;
 import com.github.ozanaaslan.ts3jbridge.api.module.ModuleInfo;
 import com.github.ozanaaslan.ts3jbridge.api.module.ModuleState;
+import com.github.ozanaaslan.ts3jbridge.api.ui.FilePicker;
 import com.github.ozanaaslan.ts3jbridge.runtime.BridgeRuntime;
 import com.github.ozanaaslan.ts3jbridge.runtime.module.ModuleManager;
 import com.github.ozanaaslan.ts3jbridge.runtime.module.ModuleTrust;
@@ -28,7 +29,6 @@ import java.util.Optional;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JEditorPane;
-import javax.swing.JFileChooser;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
@@ -41,7 +41,6 @@ import javax.swing.ListSelectionModel;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import javax.swing.TransferHandler;
-import javax.swing.filechooser.FileNameExtensionFilter;
 import javax.swing.table.AbstractTableModel;
 import javax.swing.table.DefaultTableCellRenderer;
 
@@ -260,12 +259,9 @@ public final class ManagerPanel extends JPanel {
     }
 
     private void chooseAndInstall() {
-        JFileChooser chooser = new JFileChooser();
-        chooser.setDialogTitle("Install ts3jbridge module");
-        chooser.setFileFilter(new FileNameExtensionFilter("ts3jbridge modules (*.jar, *.js)", "jar", "js"));
-        chooser.setMultiSelectionEnabled(true);
-        if (chooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
-            install(List.of(chooser.getSelectedFiles()));
+        List<Path> chosen = FilePicker.open(this, "Install ts3jbridge module", true, "ts3jbridge modules", "jar", "js");
+        if (!chosen.isEmpty()) {
+            install(chosen.stream().map(Path::toFile).toList());
         }
     }
 

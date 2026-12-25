@@ -25,3 +25,6 @@ target/
 # OS
 .DS_Store
 Thumbs.db
+
+# Signed modules and zips of tools/release.ps1
+/release/

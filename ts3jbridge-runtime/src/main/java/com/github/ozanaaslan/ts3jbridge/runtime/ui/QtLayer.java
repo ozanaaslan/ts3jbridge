@@ -47,6 +47,9 @@ public final class QtLayer {
      */
     public static UiProvider load(Path baseDir, Logger logger) {
         Path qtLib = baseDir.resolve("lib").resolve("qt");
+        if (System.getProperty("os.name", "").startsWith("Linux")) {
+            com.github.ozanaaslan.ts3jbridge.api.ui.FilePicker.use(PortalFiles::show);
+        }
         if (!Boolean.parseBoolean(System.getProperty("ts3jbridge.qt", "true"))) {
             return new SwingUiProvider("disabled with -Dts3jbridge.qt=false");
         }

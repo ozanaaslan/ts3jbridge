@@ -3,7 +3,12 @@
 What changed for people who use ts3jbridge or write modules. Every version has a section; the text of a release on GitHub is
 taken from here.
 
-## Unreleased
+## 0.1.1
+
+- File dialogs are those of the system now, also on Linux (also for modules: `FilePicker`).
+- For developers: a push to `main` with changed code publishes the next version; run configurations to sign, publish and clean up.
+
+## 0.1.0
 
 The first version under the name ts3jbridge.
 

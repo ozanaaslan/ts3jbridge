@@ -208,6 +208,9 @@ public final class QtUiProvider implements UiProvider {
             return;
         }
         mainWindow = found;
+        if (!System.getProperty("os.name", "").startsWith("Linux")) { // there Qt only has a dialog of its own
+            com.github.ozanaaslan.ts3jbridge.api.ui.FilePicker.use(this::files);
+        }
         List<Runnable> ready;
         synchronized (lock) {
             state = State.READY;
@@ -412,8 +415,37 @@ public final class QtUiProvider implements UiProvider {
         }
     }
 
+    /** The file dialog of the system. Not on the UI thread of TeamSpeak, unless that is the one that asks. */
+    private List<java.nio.file.Path> files(com.github.ozanaaslan.ts3jbridge.api.ui.FilePicker.Request r) throws Exception {
+        java.util.concurrent.FutureTask<List<java.nio.file.Path>> task = new java.util.concurrent.FutureTask<>(() -> {
+            io.qt.widgets.QWidget active = io.qt.widgets.QApplication.activeWindow();
+            io.qt.widgets.QWidget over = active == null ? mainWindow : active;
+            String filter = r.endings().isEmpty() ? "" : r.kind() + " (" + String.join(" ", r.endings().stream().map(e -> "*." + e).toList()) + ")";
+            String start = r.start() == null ? "" : r.start().toString();
+            List<String> chosen;
+            if (r.save()) {
+                var one = io.qt.widgets.QFileDialog.getSaveFileName(over, r.title(), start, filter);
+                chosen = one == null || one.result == null ? List.of() : List.of(one.result);
+            } else if (r.many()) {
+                var all = io.qt.widgets.QFileDialog.getOpenFileNames(over, r.title(), start, filter);
+                chosen = all == null || all.result == null ? List.of() : List.copyOf(all.result);
+            } else {
+                var one = io.qt.widgets.QFileDialog.getOpenFileName(over, r.title(), start, filter);
+                chosen = one == null || one.result == null ? List.of() : List.of(one.result);
+            }
+            return chosen.stream().filter(c -> !c.isEmpty()).map(java.nio.file.Path::of).toList();
+        });
+        if (onUiThread()) {
+            task.run();
+        } else {
+            QtThread.post(null, task);
+        }
+        return task.get();
+    }
+
     @Override
     public void shutdown() {
+        com.github.ozanaaslan.ts3jbridge.api.ui.FilePicker.use(r -> null);
         List<Owner> all = new ArrayList<>(owners.values());
         owners.clear();
         all.forEach(o -> o.removed = true);
